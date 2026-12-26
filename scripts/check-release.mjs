@@ -1,0 +1,51 @@
+// Run after pnpm build. This local audit reports paths and rule names only.
+// Never open ignored credential files or print matches, request payloads or values.
+import { execFileSync } from 'node:child_process'
+import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+const source = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' })
+  .split('\0').filter(file => file && existsSync(file))
+const dist = readdirSync('dist', { recursive: true, encoding: 'utf8' })
+  .map(file => 'dist/' + file.replaceAll('\\', '/')).filter(file => !lstatSync(file).isDirectory())
+if (!dist.includes('dist/index.html') || !dist.some(f => f.endsWith('.js'))) throw Error('Run pnpm build before checking the release.')
+
+const publicKeys = new Set(['VITE_SUPABASE_SYNC_ENABLED', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY', 'VITE_SUPABASE_GOOGLE'])
+const secrets = ['KARKA_GATEWAY_TOKEN', 'SARVAM_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_SECRET_KEY']
+  .map(name => process.env[name]).filter(value => value && value.length >= 12)
+const docker = new Set(readFileSync('.dockerignore', 'utf8').split(/\r?\n/))
+function report(file, rule) {
+  console.error(file, rule)
+  process.exitCode = 1
+}
+
+for (const file of [...source, ...dist]) {
+  const built = file.startsWith('dist/')
+  const client = built || /^(src|public)\//.test(file) || file === 'index.html'
+  if (file !== '.env.example' && /(^|\/)(\.env[^/]*|\.npmrc|\.secrets[^/]*|credentials[^/]*|tmp\/.*|.*\.(pem|key|p12|pfx|pdf))$/i.test(file)) {
+    report(file, 'private file in release inputs')
+    continue
+  }
+  if (lstatSync(file).isSymbolicLink()) {
+    report(file, 'unexpected symlink')
+    continue
+  }
+  if (/^(src|public)\//.test(file) && !docker.has('!' + file)) report(file, 'not in the Docker build input list')
+  if (built && /\.(?:ts|tsx|map|sql)$/i.test(file)) report(file, 'source or database file in browser output')
+  if (file === 'scripts/check-release.mjs' || !/\.(?:tsx?|m?js|css|html|json|md|svg|ya?ml|toml|example)$/i.test(file)) continue
+  const text = readFileSync(resolve(file), 'utf8')
+  if (/-----BEGIN (?:\w+ )*PRIVATE KEY-----|\bsb_secret_[\w-]{12,}|\beyJ[\w-]{15,}\.[\w-]{16,}\.[\w-]{10,}/.test(text)
+    || /\b(?:SARVAM_API_KEY|KARKA_GATEWAY_TOKEN|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY)\s*[:=]\s*["']?[\w-]{20,}/.test(text)
+    || secrets.some(secret => text.includes(secret))) report(file, 'possible credential')
+  if (!client) continue
+  if (/SARVAM_API_KEY|KARKA_GATEWAY_TOKEN|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY|x-karka-token|api\.sarvam\.ai|@vercel\/firewall/.test(text)) {
+    report(file, 'server-only detail in client')
+  }
+  if (!built && [...text.matchAll(/\bVITE_[A-Z0-9_]+/g)].some(match => !publicKeys.has(match[0]))) report(file, 'unreviewed public configuration')
+  // The bundled Supabase Auth SDK declares a standalone GoTrue development
+  // default. CloudSave passes the configured Supabase URL to createClient.
+  const browserText = /^dist\/assets\/CloudSave-[^/]+\.js$/.test(file)
+    ? text.replaceAll('http://localhost:9999', '') : text
+  if (/https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])\b/i.test(browserText)) report(file, 'loopback URL')
+}
+if (!process.exitCode) console.log('Release checks passed for', source.length, 'repository files and', dist.length, 'built assets.')

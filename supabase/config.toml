@@ -1,0 +1,6 @@
+project_id = "karka"
+
+[functions.tea]
+# This is a server-to-server endpoint. The handler requires a separate gateway
+# credential for every operation, including health checks. No browser CORS.
+verify_jwt = false

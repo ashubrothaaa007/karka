@@ -1,0 +1,27 @@
+# Explicit build inputs for a future CLI upload. No local files, secrets, screenshots or server code for Supabase.
+/*
+!/api/
+!/index.html
+!/package.json
+!/pnpm-lock.yaml
+!/public/
+!/src/
+!/tsconfig.json
+!/vercel.json
+!/vite.config.ts
+!/supabase/
+/supabase/*
+!/supabase/functions/
+/supabase/functions/*
+!/supabase/functions/tea/
+/supabase/functions/tea/*
+!/supabase/functions/tea/contract.ts
+!/supabase/functions/tea/missions.ts
+!/supabase/functions/tea/tamilMissions.ts
+**/.env*
+**/*.pdf
+**/*.pem
+**/*.key
+**/*.local
+**/credentials*
+**/secrets*

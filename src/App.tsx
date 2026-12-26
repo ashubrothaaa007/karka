@@ -1,134 +1,440 @@
-import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowRight, ChevronDown, CircleHelp, Coffee, Globe2, MoveHorizontal, Settings2, X } from 'lucide-react'
-import Lesson from './components/Lesson'
-import { readProgress, saveProgress, teaReward, type Progress } from './services/storage'
-import { tea, type Language } from './data/tea'
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Brand, Hud, Note, Rail, type Page } from './components/Hud'
+import { installAudio, useCityAudio } from './audio/cues'
+import { FlatCity, mapDrawing } from './components/Atlas'
+import { Companion, Inventory, Journal } from './components/Panels'
+import { Profile } from './components/Profile'
+import { Arrival, DestinationPicker } from './components/Destinations'
+import type { Course } from './data/destinations'
+import { voiceReady } from './services/voice'
+import {
+  complete,
+  progressFor,
+  readGame,
+  saveGame,
+  switchCourse,
+  unlocked,
+  type Update,
+} from './services/game'
+import { actor, controls, distance, nearby, release } from './world/motion'
+import { spots } from './world/layout'
+import './styles/game.css'
+import './styles/mobile.css'
 
-const TeaShop = lazy(() => import('./world/TeaShop'))
+const City = lazy(() => import('./world/City'))
+const Classic = lazy(() => import('./Classic'))
+const Learning = lazy(() => import('./components/Learning').then((m) => ({ default: m.Learning })))
+const Progress = lazy(() => import('./components/Progress').then((m) => ({ default: m.Progress })))
+const Conversation = lazy(() =>
+  import('./components/Conversation').then((m) => ({ default: m.Conversation })),
+)
 
-function SimpleScene() {
-  return <div className="simple"><Coffee size={88} strokeWidth={1.5} /><b lang="ml">ഒരു ചായ തരാമോ?</b>Oru chaaya tharaamo?</div>
+class SceneBoundary extends Component<{ children: ReactNode; failed: () => void }> {
+  state = { error: false }
+  static getDerivedStateFromError() {
+    return { error: true }
+  }
+  componentDidCatch() {
+    this.props.failed()
+  }
+  render() {
+    return this.state.error ? null : this.props.children
+  }
 }
 
-class SceneBoundary extends Component<{ children: ReactNode }> {
-  state = { failed: false }
-  static getDerivedStateFromError() { return { failed: true } }
-  render() { return this.state.failed ? <SimpleScene /> : this.props.children }
-}
+const motionKeys = [
+  'KeyW',
+  'KeyS',
+  'KeyA',
+  'KeyD',
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowDown',
+  'ArrowUp',
+  'ShiftLeft',
+  'ShiftRight',
+  'Space',
+]
+const shortcuts: Record<string, Page> = { KeyM: 'Map', KeyJ: 'Missions', KeyI: 'Inventory' }
+const loader = (
+  <div className="k-load">
+    <Brand location="Tamil · Malayalam" />
+    <span>Opening KARKA…</span>
+  </div>
+)
 
-export default function App() {
-  const [progress, setProgress] = useState(readProgress)
+function Journey() {
+  const [initial] = useState(readGame)
+  const [game, update] = useState(initial.game)
+  const [page, setPage] = useState<Page>(
+    initial.returning && initial.game.profileReady ? 'Explore' : 'Welcome',
+  )
+  const [player] = useState(() => actor(game.position))
+  useCityAudio(game, page)
+  const [input] = useState(controls)
+  const [near, setNear] = useState(-1)
+  const [talking, setTalking] = useState(-1)
+  const [cheer, setCheer] = useState(0)
+  const [failed, setFailed] = useState(false)
   const [saved, setSaved] = useState(true)
-  const [playing, setPlaying] = useState(false)
-  const [panel, setPanel] = useState<'help' | 'settings' | 'start'>('start')
-  const dialog = useRef<HTMLDialogElement>(null)
-  const { step, language, completed, simplified } = progress
-  const resume = step > 0 && step < tea.length
-
-  function update(patch: Partial<Progress>) {
-    setProgress(current => ({ ...current, ...patch }))
-  }
-
-  useEffect(() => { setSaved(saveProgress(progress)) }, [progress])
-  useEffect(() => {
-    const exit = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !dialog.current?.open) setPlaying(false)
+  const [available, setAvailable] = useState<boolean | null>(null)
+  const [note, setNote] = useState(
+    initial.returning && game.profileReady ? 'Welcome back, ' + game.name + '!' : '',
+  )
+  const [unit, setUnit] = useState<number>()
+  const pickerOrigin = useRef<Page>('Explore')
+  const previous = useRef<Page>('Explore')
+  const checking = useRef<AbortController | null>(null)
+  const [minutes, setMinutes] = useState(16 * 60 + 12)
+  const drag = useRef<{ x: number; y: number; id: number } | null>(null)
+  const pageRef = useRef(page)
+  const gameRef = useRef(game)
+  const active = page === 'Explore'
+  const flat = game.simplified || failed
+  const arrived = useRef(-1)
+  const lastPosition = useRef('')
+  const previousRange = useRef('')
+  const previousMap = useRef('')
+  // A late callback from a closed lesson cannot mutate another course.
+  const change: Update = useCallback(
+    (fn) => update((prev) => (prev.course === game.course ? fn(prev) : prev)),
+    [game.course],
+  )
+  const save = useCallback(() => {
+    if (pageRef.current === 'Welcome') return
+    const { x, z, yaw } = player
+    const loc = [x, z, yaw].join()
+    const ok = saveGame({ ...gameRef.current, position: { x, z, yaw } })
+    lastPosition.current = loc
+    setSaved(ok)
+  }, [player])
+  const go = useCallback(
+    (next: Page) => {
+      if (next === 'Destinations') pickerOrigin.current = pageRef.current
+      if (next === 'Paused' && pageRef.current !== 'Destinations' && pageRef.current !== 'Paused')
+        previous.current = pageRef.current
+      if (next !== 'Learning Path' && next !== 'Paused') setUnit(undefined)
+      release(input)
+      drag.current = null
+      if (next !== 'Talk') setTalking(-1)
+      setNote('')
+      if (next === 'Explore') {
+        previousMap.current = previousRange.current = ''
+        setNear(nearby(player))
+      }
+      if (next !== 'Explore') player.speed = 0
+      if (next === 'Progress')
+        change((g) => ({ ...g, position: { x: player.x, z: player.z, yaw: player.yaw } }))
+      setPage(next)
+      pageRef.current = next
+    },
+    [input, player, change],
+  )
+  const travel = (next: Course) => {
+    if (next === game.course && page !== 'Welcome') {
+      go('Explore')
+      return
     }
-    window.addEventListener('keydown', exit)
-    return () => window.removeEventListener('keydown', exit)
-  }, [])
-
-  function openPanel(page: typeof panel) {
-    setPanel(page)
-    dialog.current?.showModal()
+    const { x, z, yaw } = player
+    const position = { x, z, yaw }
+    const destination = progressFor(game, next)
+    update((g) => switchCourse({ ...g, position }, next))
+    Object.assign(player, actor(destination.position))
+    arrived.current = -1
+    previous.current = 'Explore'
+    previousRange.current = previousMap.current = lastPosition.current = ''
+    setNear(-1)
+    setCheer(0)
+    go('Arriving')
   }
-
-  function start() {
-    dialog.current?.close()
-    if (!resume) update({ step: 0 })
-    setPlaying(true)
+  useEffect(() => {
+    if (page !== 'Arriving') return
+    const handle = window.setTimeout(
+      () => go('Explore'),
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 750 : 1700,
+    )
+    return () => window.clearTimeout(handle)
+  }, [page, go])
+  const talk = useCallback(() => {
+    const index = nearby(player)
+    if (pageRef.current !== 'Explore' || index < 0 || !unlocked(gameRef.current, index)) return
+    setTalking(index)
+    go('Talk')
+  }, [player, go])
+  const track = (target: number) => {
+    if (!unlocked(game, target)) return
+    update((g) => ({ ...g, target }))
+    go('Explore')
   }
-
+  const sample = useCallback(() => {
+    if (pageRef.current !== 'Explore') return
+    const g = gameRef.current
+    const index = nearby(player)
+    if (index !== arrived.current) {
+      arrived.current = index
+      setNear(index)
+      if (index !== -1 && !g.discovered.includes(index)) {
+        change((old) =>
+          old.discovered.includes(index) ? old : { ...old, discovered: [...old.discovered, index] },
+        )
+      }
+    }
+    const range = String(Math.round(distance(player, spots[g.target])))
+    if (previousRange.current !== range) {
+      const labels = document.querySelectorAll('[data-range]')
+      labels.forEach((label) => (label.textContent = range))
+      if (labels.length) previousRange.current = range
+    }
+    const marker = [g.course, player.x, player.z, player.yaw, g.target, g.completed.length].join()
+    if (previousMap.current !== marker) {
+      const canvas = document.querySelector<HTMLCanvasElement>('#k-map')
+      if (canvas) {
+        mapDrawing(canvas.getContext('2d')!, g, player, 'mini')
+        previousMap.current = marker
+      }
+    }
+  }, [player, change])
+  useEffect(() => {
+    gameRef.current = game
+    save()
+    sample()
+  }, [game, page, save, sample])
+  const retry = useCallback(async () => {
+    checking.current?.abort()
+    const c = new AbortController()
+    checking.current = c
+    setAvailable(null)
+    const ready = await voiceReady(AbortSignal.any([c.signal, AbortSignal.timeout(6000)])).catch(() => false)
+    if (c.signal.aborted) return false
+    setAvailable(ready)
+    change((g) => ({ ...g, live: ready }))
+    return ready
+  }, [change])
+  useEffect(() => {
+    void retry()
+    return () => checking.current?.abort()
+  }, [retry])
+  useEffect(() => {
+    if (!note) return
+    const id = setTimeout(() => setNote(''), 3600)
+    return () => clearTimeout(id)
+  }, [note])
+  useEffect(() => {
+    const clear = () => {
+      release(input)
+      drag.current = null
+      save()
+    }
+    const timer = setInterval(() => {
+      if (pageRef.current !== 'Explore') return
+      if ([player.x, player.z, player.yaw].join() !== lastPosition.current) save()
+    }, 900)
+    const clock = setInterval(() => {
+      if (pageRef.current === 'Explore') setMinutes((n) => n + 1)
+    }, 15000)
+    function down(e: KeyboardEvent) {
+      if (
+        e.altKey ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.defaultPrevented ||
+        pageRef.current === 'Welcome' ||
+        pageRef.current === 'Arriving'
+      )
+        return
+      if (e.code === 'Escape') {
+        if (pageRef.current === 'Destinations') {
+          if (!e.repeat) go(pickerOrigin.current)
+          return
+        }
+        if (!e.repeat)
+          go(
+            pageRef.current === 'Explore'
+              ? 'Paused'
+              : pageRef.current === 'Paused'
+                ? previous.current
+                : 'Explore',
+          )
+        return
+      }
+      if (e.target instanceof HTMLElement && e.target.matches('input,select,textarea,[contenteditable=true]'))
+        return
+      if (pageRef.current !== 'Explore') {
+        if (!e.repeat && shortcuts[e.code] === pageRef.current) go('Explore')
+        return
+      }
+      if (motionKeys.includes(e.code)) {
+        if (e.code === 'Space' && e.target instanceof HTMLButtonElement && e.target.matches(':focus-visible'))
+          return
+        e.preventDefault()
+        input.keys.add(e.code)
+        if (e.code === 'Space' && !e.repeat) input.jump = true
+      } else if (!e.repeat && e.code === 'KeyE') talk()
+      else if (!e.repeat && shortcuts[e.code]) go(shortcuts[e.code])
+    }
+    const up = (e: KeyboardEvent) => input.keys.delete(e.code)
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', clear)
+    window.addEventListener('pagehide', clear)
+    return () => {
+      clearInterval(timer)
+      clearInterval(clock)
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', clear)
+      window.removeEventListener('pagehide', clear)
+    }
+  }, [talk, go, input, player, save])
+  const world = {
+    input,
+    game,
+    player,
+    active,
+    talking,
+    cheer,
+    sample,
+    frozen: !active && page !== 'Talk' && page !== 'Welcome',
+    failed: () => {
+      setFailed(true)
+      setNote('3D is unavailable. Explore with the overhead map.')
+    },
+  }
+  const panels = { game, go, update: change }
+  const study = { game, update: change, track, onClose: () => go('Explore') }
   return (
-    <div className="shell">
-      <header>
-        <a className="brand" href="./" aria-label="KARKA home"><img src="/karka.svg" alt="" />KARKA</a>
-        <nav aria-label="Preferences and help" className="flex items-center gap-2 md:gap-4">
-          <button className="help" onClick={() => openPanel('help')} aria-label="How to play">
-            <CircleHelp size={20} /><span className="hidden sm:inline">How to play</span>
-          </button>
-          <label className="language" title="Language for translations">
-            <Globe2 size={19} />{language === 'en' ? 'English' : 'தமிழ்'}<ChevronDown size={15} />
-            <select aria-label="Translation language" value={language} onChange={event => update({ language: event.target.value as Language })}>
-              <option value="en">English</option>
-              <option value="ta">தமிழ்</option>
-            </select>
-          </label>
-          <button className="icon" aria-label="Settings" onClick={() => openPanel('settings')}><Settings2 size={21} /></button>
-        </nav>
-      </header>
-
-      <main className={playing ? 'playing' : ''}>
-        {!playing ? (
-          <section className="welcome">
-            <h1>Learn<br /><span>Malayalam</span><br />by speaking<span className="dot">.</span></h1>
-            <p>Step into Kerala and practise everyday conversations, one phrase at a time.</p>
-            <div className="actions">
-              <button className="primary" onClick={() => resume ? start() : openPanel('start')}>
-                {resume ? 'Continue learning' : completed ? 'Practise again' : 'Start Learning'} <ArrowRight size={23} strokeWidth={2.6} />
-              </button>
-              {!resume && !completed && <button className="secondary" onClick={start}>Continue as guest</button>}
-            </div>
-          </section>
-        ) : <Lesson key={step} progress={progress} update={update} leave={() => setPlaying(false)} />}
-
-        <div className="preview" aria-hidden="true">
-          {simplified ? <SimpleScene /> : (
-            <SceneBoundary>
-              <Suspense fallback={<div className="simple"><Coffee size={56} />Opening the tea shop…</div>}>
-                <TeaShop />
-              </Suspense>
-            </SceneBoundary>
-          )}
-        </div>
-      </main>
-      <footer>
-        <span className="status"><i />Demo Mode</span>
-        {!saved ? <span>Progress can’t be saved in this browser.</span> :
-          completed && <span>{teaReward} XP · Tea shop complete</span>}
-      </footer>
-
-      <dialog ref={dialog} aria-labelledby="panel-title">
-        <div className="flex items-center justify-between gap-3">
-          <h2 id="panel-title">{{ help: 'How to play', settings: 'Settings', start: 'Your first conversation' }[panel]}</h2>
-          <button className="icon shrink-0" aria-label="Close" onClick={() => dialog.current?.close()}><X size={20} /></button>
-        </div>
-        {panel === 'settings' ? (
-          <div className="mt-5 space-y-4">
-            <label className="flex gap-3 font-bold"><input type="checkbox" checked={simplified} onChange={event => update({ simplified: event.target.checked })} />Use a still 2D scene</label>
-            <p>Guest progress and preferences are stored in this browser. Typed replies are never saved.</p>
-          </div>
-        ) : panel === 'help' ? (
-          <div className="mt-5 space-y-4">
-            <p>Read Biju’s question, say your reply aloud, then type it in Malayalam or Roman letters. You can also select the suggested reply.</p>
-            <p>Review the tip, retry or move on. Complete all four turns to earn {teaReward} XP once.</p>
-            <p>This scripted demo doesn’t use your microphone or assess pronunciation.</p>
-            <p className="flex items-center gap-2"><MoveHorizontal />Drag the 3D scene to look around.</p>
-          </div>
+    <div className="k-game" data-course={game.course}>
+      <div
+        key={game.course}
+        className="k-world"
+        aria-hidden={!active}
+        inert={!active}
+        onPointerDown={(e) => {
+          if (!active || drag.current) return
+          e.currentTarget.setPointerCapture(e.pointerId)
+          drag.current = { x: e.clientX, y: e.clientY, id: e.pointerId }
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current
+          if (!d || d.id !== e.pointerId) return
+          input.dx += e.clientX - d.x
+          input.dy += e.clientY - d.y
+          d.x = e.clientX
+          d.y = e.clientY
+        }}
+        onLostPointerCapture={(e) => {
+          if (drag.current?.id === e.pointerId) drag.current = null
+        }}
+      >
+        {flat ? (
+          <FlatCity {...world} />
         ) : (
-          <>
-            <p className="my-5">Meet Biju at his tea shop. You’ll order one tea, ask for less sugar and check the price.</p>
-            <p className="font-bold">Show translations in</p>
-            <div className="mt-2 mb-6 flex gap-3">
-              {(['en', 'ta'] as const).map(code =>
-                <button className="choice" key={code} aria-pressed={language === code} onClick={() => update({ language: code })}>
-                  {code === 'en' ? 'English' : 'தமிழ்'}
-                </button>)}
-            </div>
-            <button className="primary" onClick={start}>Enter tea shop <ArrowRight size={20} /></button>
-          </>
+          <SceneBoundary failed={world.failed}>
+            <Suspense fallback={loader}>
+              <City {...world} />
+            </Suspense>
+          </SceneBoundary>
         )}
-      </dialog>
+      </div>
+      {active && (
+        <Hud
+          available={available}
+          game={game}
+          go={go}
+          input={input}
+          near={near}
+          talk={talk}
+          minutes={minutes}
+          saved={saved}
+        />
+      )}
+      {note && <Note>{note}</Note>}
+      {(page === 'Welcome' || page === 'Paused') && (
+        <Profile
+          {...panels}
+          first={page === 'Welcome'}
+          returning={initial.returning}
+          available={available}
+          retry={retry}
+          failed={failed}
+          close={() => go(previous.current)}
+          changeLanguage={() => go('Destinations')}
+          saved={(course) => {
+            if (page === 'Welcome') return travel(course)
+            go(previous.current)
+            setNote('Your changes are saved.')
+          }}
+        />
+      )}
+      {page === 'Destinations' && (
+        <DestinationPicker
+          game={game}
+          initial={game.course}
+          choose={travel}
+          back={() => go(pickerOrigin.current)}
+        />
+      )}
+      {page === 'Arriving' && <Arrival game={game} />}
+      {page === 'Kili' && <Companion {...panels} />}
+      {page === 'Inventory' && <Inventory {...panels} />}
+      {(page === 'Missions' || page === 'Map') && (
+        <Journal {...panels} player={player} track={track} map={page === 'Map'} />
+      )}
+      <Suspense fallback={loader}>
+        {(page === 'Learning Path' || page === 'Practice' || page === 'Progress') && (
+          <div className={page === 'Learning Path' ? 'k-study k-journey-screen' : 'k-study'}>
+            <aside>
+              <Brand course={game.course} />
+              <Rail page={page === 'Practice' ? 'Learning Path' : page} go={go} wide />
+            </aside>
+            {page === 'Progress' ? (
+              <Progress
+                {...study}
+                onChangeLanguage={() => go('Destinations')}
+                onEditProfile={() => go('Paused')}
+              />
+            ) : (
+              <Learning
+                {...study}
+                initialUnit={unit}
+                practice={page === 'Practice' ? game.target : undefined}
+              />
+            )}
+          </div>
+        )}
+        {page === 'Talk' && talking >= 0 && (
+          <Conversation
+            key={talking}
+            index={talking}
+            {...study}
+            onRetryVoice={retry}
+            onTrack={track}
+            onLearn={(id: number) => {
+              setUnit(id)
+              go('Learning Path')
+            }}
+            onSuccess={() => setCheer(performance.now() + 1600)}
+            onComplete={() => {
+              update((g) => complete(g, talking))
+              setCheer(performance.now() + 4000)
+            }}
+            onClose={() => {
+              go('Explore')
+              if (game.completed.includes(talking)) setCheer(performance.now() + 1750)
+            }}
+          />
+        )}
+      </Suspense>
     </div>
+  )
+}
+export default function App() {
+  useEffect(installAudio, [])
+  return new URLSearchParams(location.search).has('classic') ? (
+    <Suspense fallback={loader}>
+      <Classic />
+    </Suspense>
+  ) : (
+    <Journey />
   )
 }

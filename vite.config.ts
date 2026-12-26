@@ -5,6 +5,6 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/*.pdf'] },
+    fs: { deny: ['.env', '.env.*', '**/.env*', '*.{crt,pem}', '**/.git/**', '**/*.pdf', '**/tmp/prd.txt', '**/tmp/pdfreader/**'] },
   },
 })

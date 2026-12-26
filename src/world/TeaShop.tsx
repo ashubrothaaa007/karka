@@ -52,7 +52,7 @@ export default function TeaShop() {
     }} onPointerMove={event => {
       if (drag.current) setAngle(drag.current.angle + (event.clientX - drag.current.x) * .009)
     }} onLostPointerCapture={() => { drag.current = null }}>
-      <Canvas orthographic shadows frameloop="demand" dpr={[1, 2]}
+      <Canvas orthographic shadows="percentage" frameloop="demand" dpr={[1, 2]}
         camera={{ position: [0, 520, 1200], near: 1, far: 3000, zoom: 1 }}>
         <hemisphereLight args={['#fff7e9', '#ffdeb7', 1.68]} />
         <directionalLight position={[-420, 800, 450]} intensity={2.05} castShadow
