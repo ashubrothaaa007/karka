@@ -1,4 +1,5 @@
-import type { Course } from '../data/destinations'
+import { Vista } from './RegionalCard'
+import { destinations, type Course } from '../data/destinations'
 import { Boat, House, Palm } from './Scenery'
 
 function Station() {
@@ -135,7 +136,7 @@ function Backwaters() {
 export function Postcard({ course }: { course: Course }) {
   return (
     <svg className="kd-postcard" viewBox="0 0 440 220" aria-hidden="true">
-      {course === 'ta' ? <Marina /> : <Backwaters />}
+      {course === 'ta' ? <Marina /> : course === 'ml' ? <Backwaters /> : <Vista course={course} />}
       <path
         d="M125 53q8 -8 16 0q8 -9 16-3m17 -20q9-6 15 1q5-9 16-5M163 66q5-5 11 0q5-5 12-3"
         fill="none"
@@ -155,8 +156,8 @@ export function Postcard({ course }: { course: Course }) {
           stroke="#fff0bb"
           strokeWidth="3"
         />
-        <text x="0" y="10" fill="#fffdeb" textAnchor="middle" fontWeight="850" fontSize="18" lang={course}>
-          {course === 'ta' ? 'சென்னை' : 'കൊച്ചി'}
+        <text x="0" y="10" fill="#fffdeb" textAnchor="middle" fontWeight="850" fontSize={course === 'od' || course === 'te' ? 15 : 18} lang={course}>
+          {destinations[course].local}
         </text>
       </g>
     </svg>

@@ -14,6 +14,8 @@ import type { Course } from '../data/destinations'
 
 const oval = new SphereGeometry(1, 12, 9)
 const soft = new RoundedBoxGeometry(1, 1, 1, 2, 0.21)
+const smallOval = new SphereGeometry(1, 8, 5)
+const smallSoft = new RoundedBoxGeometry(1, 1, 1, 1, 0.21)
 const hair = '#281d26',
   dark = '#132c38',
   gold = '#ffba35',
@@ -21,16 +23,17 @@ const hair = '#281d26',
 const sides = [-1, 1]
 
 class Sculpt extends Maker {
+  constructor(private readonly simple: boolean) { super() }
   round(c: string, pos: XYZ, size: XYZ, roll = 0, pitch = 0) {
-    this.shape(oval, c, pos, size, [pitch, 0, roll])
+    this.shape(this.simple ? smallOval : oval, c, pos, size, [pitch, 0, roll])
   }
   cushion(c: string, pos: XYZ, size: XYZ, roll = 0) {
-    this.shape(soft, c, pos, size, [0, 0, roll])
+    this.shape(this.simple ? smallSoft : soft, c, pos, size, [0, 0, roll])
   }
 }
 
 function joint(parent: Group, xyz: XYZ, draw: (art: Sculpt) => void, fabric: MeshLambertMaterial) {
-  const art = new Sculpt()
+  const art = new Sculpt(parent.userData.walker === true)
   draw(art)
   const mesh = new Mesh(art.bake(), fabric)
   mesh.castShadow = true
@@ -95,17 +98,25 @@ const clothes = ['#139484', '#e9ac3f', '#d94e41', '#4b9dd9', '#25518c', '#fff2d6
 const chennaiClothes = ['#da5132', '#b48758', '#128779', '#528ab0', '#30547f', '#fff2d6', '#977ac4', '#337c82']
 export function person(id: number, outfit?: Game, course: Course = 'ml') {
   const { root, body, fabric } = base(0.41)
+  // Background pedestrians never enter conversations, so a much smaller
+  // tessellation budget suffices for their curved joints and faces.
+  body.userData.walker = id >= 10
   const hero = !!outfit
   const female = [2, 4, 6].includes(id % 8)
   const tamil = !hero && course === 'ta'
-  const shirt = outfit ? tint(outfit.shirt) : (tamil ? chennaiClothes : clothes)[id % clothes.length]
+  const local = !hero && !tamil && course !== 'ml'
+  const regional = local ? ({ hi: 2, te: 3, kn: 0, bn: 1, mr: 4, gu: 5, pa: 6, od: 7, ml: 0, ta: 0 })[course] : 0
+  const shirt = outfit ? tint(outfit.shirt) : (tamil ? chennaiClothes : clothes)[(id + regional) % clothes.length]
   const skin = outfit ? avatars[outfit.avatar].skin : ['#a95e35', '#884931', '#b66a46', '#c17b52'][Math.abs(id) % 4]
-  const mundu = hero ? outfit.shirt === 'kasavu' : (tamil ? [0, 5] : [0, 1, 5, 7]).includes(id % 8)
-  const sari = female && id % 8 !== 6
+  const mundu = hero ? outfit.shirt === 'kasavu' : local
+    ? (course === 'kn' || course === 'od' || course === 'bn') && id === 5
+    : (tamil ? [0, 5] : [0, 1, 5, 7]).includes(id % 8)
+  const sari = female && id % 8 !== 6 && course !== 'pa'
   const skirt = mundu || sari
-  const sariColor = id % 8 === 4 ? (tamil ? '#47b5be' : '#71b5cd') : (tamil ? '#b72960' : '#fdb54d')
+  const sariColor = local ? (id % 8 === 4 ? '#2f8395' : course === 'bn' ? milk : '#c14161')
+    : id % 8 === 4 ? (tamil ? '#47b5be' : '#71b5cd') : (tamil ? '#b72960' : '#fdb54d')
   const pants = sari ? sariColor : mundu ? milk : tamil && id % 8 === 1 ? '#835c40' : '#253958'
-  const trim = tamil && mundu ? '#8b2343' : skirt ? gold : milk
+  const trim = (tamil && mundu) || (course === 'bn' && sari) ? '#a3322a' : skirt ? gold : milk
   const moustache = !hero && [0, 1, 5].includes(id % 8)
   const head = joint(
     body,
@@ -168,6 +179,11 @@ export function person(id: number, outfit?: Game, course: Course = 'ml') {
         a.tube(milk, [0, .201, 0], .359, .098, .97, 16)
         a.tube('#e8462c', [0, .19, 0], .36, .029, 1, 16)
         a.cushion(milk, [-.32, .11, -.087], [.093, .26, .13], -.27)
+      } else if (course === 'pa' && (id === 0 || id === 7)) {
+        const color = id === 0 ? '#ee6926' : '#297b9d'
+        a.round(color, [0, .256, -.012], [.38, .254, .357])
+        for (const s of sides) a.round(color, [s * .126, .21, .058], [.267, .134, .352], s * .466)
+        a.round(hair, [0, -.237, .12], [.236, .126, .178])
       } else if (id === 3 || id === 5) {
         a.tube(shirt, [0, 0.3, 0], 0.36, 0.14, 0.86, 14)
         a.round(dark, [0, 0.238, 0.275], [0.331, 0.031, 0.215])
@@ -202,7 +218,11 @@ export function person(id: number, outfit?: Game, course: Course = 'ml') {
           a.cushion(milk, [-0.186, 0.974, 0], [0.135, 0.578, 0.44], -0.08)
           a.cushion('#f3833d', [-0.164, 0.771, 0.227], [0.124, 0.037, 0.02])
         }
-        if (tamil && id === 3) {
+        if (course === 'pa' && female) {
+          a.cushion(shirt, [0, .621, 0], [.582, .27, .416])
+          for (const s of sides) a.cushion('#ffcb42', [s * .163, .951, .148], [.119, .668, .14], s * .083)
+        }
+        if ((tamil || local) && id === 3) {
           a.box(dark, [0, .915, .202], [.05, .786, .023], [0, 0, -.59])
           a.cushion('#803421', [-.17, .664, .213], [.319, .214, .131])
           a.cushion('#b15934', [-.17, .726, .244], [.329, .101, .09])

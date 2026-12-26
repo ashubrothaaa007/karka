@@ -1,3 +1,4 @@
+import { ToolButton } from './ToolButton'
 import { useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import {
   ArrowBigUp,
@@ -84,7 +85,7 @@ export function Brand({ location, course = 'ml' }: { location?: string; course?:
       </div>
       <div>
         <b>
-          KARKA <span lang={course}>{course === 'ta' ? 'கற்க' : 'കർക്ക'}</span>
+          KARKA <span lang={course}>{course === 'ta' ? 'கற்க' : course === 'ml' ? 'കർക്ക' : ''}</span>
         </b>
         <small>{location ?? locationLabel(course)}</small>
       </div>
@@ -244,6 +245,7 @@ export function Hud({ game: g, go, input, near, talk, minutes, saved, available 
               {hour % 12 || 12}:{String(minutes % 60).padStart(2, '0')} {hour < 12 ? 'AM' : 'PM'}
             </button>
             <SoundToggle />
+            <ToolButton className="k-glass k-tools" />
           </div>
           <button className="k-glass" onClick={() => go('Paused')}>
             <Radio className={g.live ? 'live' : ''} />

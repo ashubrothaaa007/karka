@@ -22,14 +22,17 @@ export type Cue =
   | 'follow'
   | 'hop'
   | 'treat'
-export type Effect = Cue | Surface | 'lift' | 'skid'
+export const foley = ['tram-bell', 'metro', 'chirrup', 'tumbler', 'spatula', 'rustle'] as const
+export type Foley = (typeof foley)[number]
+export const isFoley = (key: string): key is Foley => foley.some(f => key === f)
+export type Effect = Cue | Surface | 'lift' | 'skid' | Foley
 export const petCues = new Set<Cue>(['hint', 'encourage', 'celebrate', 'discover', 'follow', 'hop', 'treat'])
 
 export function synthesize(ctx: BaseAudioContext, name: Effect) {
   const sr = 24000,
     tau = Math.PI * 2
   const seconds =
-    name === 'chest' || name === 'level'
+    isFoley(name) ? .91 : name === 'chest' || name === 'level'
       ? 0.67
       : petCues.has(name as Cue)
         ? 0.44
@@ -81,6 +84,54 @@ export function synthesize(ctx: BaseAudioContext, name: Effect) {
     rub(at, 0.024, 0.3, 5700, 0)
   }
   switch (name) {
+    case 'tram-bell':
+      // Two strikes of the same bell. Non-harmonic modes decay separately.
+      for (const at of [0, .197]) {
+        rub(at, .037, .51, 3430, .27)
+        ring(at, 786, .26, .159)
+        ring(at, 1967, .151, .124)
+        ring(at, 2994, .11, .112)
+        ring(at, 5071, .104, .082)
+      }
+      break
+    case 'metro':
+      // Pneumatic slide, rollers and the door latch.
+      rub(.008, .671, .317, 4960, .062)
+      rub(.128, .606, .811, 522, .415)
+      ring(.192, 369, .163, .137, 296, 15)
+      ring(.648, 117, .459, .038, -611)
+      rub(.624, .087, .781, 2401, .38)
+      ring(.693, 351, .181, .042)
+      break
+    case 'chirrup':
+      for (const at of [0, .104, .323, .435]) {
+        ring(at, 2387, .234, .038, at > .3 ? -4231 : 6940, 317)
+        ring(at, 4788, .067, .028, 6388, 391)
+        rub(at, .074, .093, 5400, .146)
+      }
+      break
+    case 'tumbler':
+      for (const at of [.01, .177, .203]) {
+        ring(at, 1409, .25, .065)
+        ring(at, 2730, .176, .052)
+        ring(at, 4511, .13, .029)
+        rub(at, .028, .49, 4743, .4)
+      }
+      break
+    case 'spatula':
+      for (const at of [.01, .292]) {
+        rub(at, .233, .49, 3830, .317)
+        rub(at + .032, .159, .48, 1832, .217)
+        ring(at + .157, 545, .178, .047, -.48)
+        ring(at + .201, 1480, .139, .05)
+      }
+      break
+    case 'rustle':
+      for (const at of [.013, .127, .226, .539]) {
+        rub(at, .187, .368, 4891, 1.732)
+        rub(at + .015, .113, .449, 927, .929)
+      }
+      break
     case 'concrete':
       sole(157, 3350, 0.74, 0.09)
       ring(0.015, 611, 0.06, 0.017)

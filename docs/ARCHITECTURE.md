@@ -1,77 +1,88 @@
 # How KARKA works
 
-## From the street to a voice reply
+KARKA combines a walkable city and a learning path. Both use the same people, places and conversation goals. In Mumbai a learner can practise asking for a cutting chai, walk up to Ganesh and use the sentence. Completing the conversation in town also completes that stop on the path.
 
-```text
-Keyboard, pointer or touch → player controller → proximity and line of sight
-                                                ↓
-                                   NPC conversation in React
-                                 ↙                       ↘
-            Offline · authored replies                  Live · /api/tea
-                                                            ↓
-                                                 Private Edge Function
-                                                            ↓
-                                       Recorded WAV → Saaras v4 → editable text
-                                                                    ↑
-                                                               Typed reply
-                                                                    ↓
-                                    Current objective + recent turns → Sarvam 105B
-                                                                    ↓
-                                           Validated assessment + in-language reply
-                                                                    ↓
-                                                 Bulbul v4 Flash → browser playback
-                                                                    ↓
-                                              Feedback → retry or advance objective
+```mermaid
+flowchart TD
+  Choice[Destination picker] --> Course[Active course]
+  Course --> Scene[Regional 3D scene or overhead map]
+  Course --> Lessons[Words, listening and sentence practice]
+  Scene --> Dialogue[NPC conversation]
+  Lessons --> Dialogue
+  Dialogue --> Local[Authored replies and offline matching]
+  Dialogue --> Gateway[Same-origin /api/tea]
+  Tools[Instant Translate and Scan & Learn] --> Gateway
+  Gateway --> Edge[Private Supabase Edge Function]
+  Edge --> Voice[Saaras and Bulbul]
+  Edge --> Tutor[Sarvam 105B]
+  Edge --> Reading[Mayura and Document AI]
+  Edge --> Checked[Validated results]
+  Checked --> Study[Practice and feedback]
+  Local --> Study
+  Study --> Save[Per-course progress and shared profile]
+  Save --> Browser[Browser storage]
+  Browser -. Optional manual sync .-> Cloud[Account snapshot protected by RLS]
 ```
 
-The player confirms the transcript before sending. Typing or editing counts as text practice. The gateway carries the private token and the Edge Function holds the provider key. The server checks inputs and the returned assessment. A failed provider call has its own retry path. See [request formats and feedback](API_INTEGRATION.md).
+## How a destination loads
 
-## Choosing and switching destinations
+The [language registry](../supabase/functions/tea/languages.ts) defines the ten courses, their scripts, fonts, cities, regional coaching notes and locales. The [browser registry](../src/data/destinations.ts) reuses these records. Three fields have separate roles.
 
-[The destination registry](../src/data/destinations.ts) defines the two target codes, city names, regions and labels. English is the default interface and explanation language. A game’s `course` selects Tamil (`ta`) or Malayalam (`ml`). Its `language` is the explanation preference. The numeric `target` remains the mission marker. The legacy standalone tea route remains Malayalam.
+| Field | Purpose |
+| --- | --- |
+| `game.course` | The language being learned and the city to load |
+| `game.language` | English explanations by default, with Tamil explanations also available in Kochi |
+| `game.target` | The numeric mission marker in this city |
 
-[The picker](../src/components/Destinations.tsx) uses a native radio group and original [postcard illustrations](../src/components/Postcard.tsx). The first visit goes from name to destination to avatar and preferences. An existing Malayalam save opens in Kochi. Both Progress and Settings link to the picker. Switching closes the old screen, releases movement, resets the proximity and map caches, restores the new pose and loads that city's scene. Leaving a conversation or practice screen cancels recording, requests and playback. Asynchronous updates from a previous course are ignored.
+The [profile](../src/components/Profile.tsx) accepts names containing a Unicode letter or number. On a first visit, the [destination picker](../src/components/Destinations.tsx) sits between choosing a name and customising the explorer. Its radio group displays progress from saved records. Comparing destinations does not require rendering their worlds.
 
-The two city modules share a collision layout, traffic routes, map coordinates, camera and input. [Kochi](../src/world/landmarks.ts) and [Chennai](../src/world/chennai.ts) supply separate building meshes, sign artwork, waterfronts and landmarks. The scene imports its selected district on demand. The Chennai trail illustration is loaded with the Tamil path. The small text catalogs are bundled for immediate use by the HUD and save validation.
+[loadCourse](../src/data/loadCourse.ts) imports the chosen curriculum and requests its font. A failed import can be retried before committing the switch. Malayalam and Tamil retain their original synchronous data and word identifiers. The eight additional courses have separate dynamic imports. The [private server registry](../supabase/functions/tea/serverMissions.ts) uses static imports so the Edge bundle has every scenario available. Importing that server registry from the browser would pull all eight packs into the initial client bundle.
+
+[App](../src/App.tsx) owns navigation, the current activity and guest progress. A switch saves the current pose, restores the selected course and resets movement and proximity state. Leaving an activity releases microphones and playback and cancels pending voice work. The original standalone [tea lesson](../src/Classic.tsx) remains available at `?classic=1`.
+
+## From a word to a conversation
+
+Each destination has eight units. The first six follow a story, and two optional conversations are available independently. Across all courses that makes 80 units, 400 word cards, 60 story missions and 20 optional conversations. Prices, routes, platforms and schedules belong to the game scenarios.
+
+- [Kochi](../supabase/functions/tea/missions.ts) and [Chennai](../supabase/functions/tea/tamilMissions.ts) have separate [Malayalam](../src/data/vocabulary.ts) and [Tamil](../src/data/tamilVocabulary.ts) vocabulary tables.
+- The eight [regional packs](../supabase/functions/tea/packs) pair a mission with a unit. The [pack builder](../supabase/functions/tea/packs/shared.ts) links each word to a real NPC or learner line in that scene. A missing example fails the import. The legacy field `ml` holds the target text in every course.
+- [Journey](../src/components/Journey.tsx) displays the trail. [Learning](../src/components/Learning.tsx) handles cards, listening, sentence ordering, speaking rehearsal, the conversation challenge and review. [Study logic](../src/services/study.ts) chooses due words, gates checkpoints and prevents stale advances from another course.
+- [Conversation](../src/components/Conversation.tsx) follows the mission’s current turn. Offline practice checks authored native and Romanized replies. A live turn can use typed text or a reviewed transcript. The [API guide](API_INTEGRATION.md#validation-and-progress) explains scoring, recording and retries.
+
+The [pack tests](../tests/packs.test.ts) check scripts, examples, alternatives and practice sentences. They also simulate the first unit in all ten destinations. Regional speakers should still review the new material for natural phrasing, register, local usage and pronunciation. Script checks alone cannot distinguish Marathi from Hindi because both use Devanagari.
 
 ## Walking through town
 
-- [App](../src/App.tsx) owns onboarding, current activity, pause state and guest progress. The [classic lesson](../src/Classic.tsx) is accessible through `?classic=1`.
-- [Layout](../src/world/layout.ts) describes the streets, solid footprints and contact positions. The procedural town, [map](../src/components/Atlas.tsx), route and minimap use the same coordinate system.
-- [Motion](../src/world/motion.ts) resolves camera-relative movement in short steps along each axis. It uses a flat ground plane, gravity and a collision radius of 0.36 metres. Contact requires a clear line within 2.65 metres. The camera checks obstructions between its pivot and desired position. A quarter-metre grid finds detours around blocked sight lines. Moving autos brake for the player.
-- [City](../src/world/City.tsx) runs the frame loop with React Three Fiber. Mutable poses and controls keep frame-by-frame animation separate from React menus. Conversation mode stops walking and turns the pair toward each other. Kili and the player use articulated procedural models from [characters](../src/world/characters.ts).
-- [Town](../src/world/town.ts) uses shared and instanced geometry, generated signage, baked contact shading and a lower-detail path. The renderer adapts its pixel ratio to frame time. Pause screens can suspend continuous rendering. Resources are disposed when a scene is replaced. The overhead view keeps navigation playable without WebGL 2.
+[City](../src/world/City.tsx) runs the React Three Fiber frame loop. The [town loader](../src/world/town.ts) imports just the selected district. [Kochi](../src/world/landmarks.ts), [Chennai](../src/world/chennai.ts) and the eight [regional modules](../src/world/regions) provide the local buildings, signs and landmarks. The [district toolkit](../src/world/regions/district.ts) shares construction routines and uses regional materials and decoration. A scene change disposes of generated textures, geometries and materials. The engine and selected scene remain separate loading costs.
 
-## Sound in the city
+The [street layout](../src/world/layout.ts), [map](../src/components/Atlas.tsx), route and minimap share coordinates. [Motion](../src/world/motion.ts) resolves short steps along each axis with a collision radius of 0.36 metres. A contact must be visible within 2.65 metres. The camera tests its path for obstructions. Traffic follows shared routes and brakes for the player. Conversation mode stops walking and turns the characters toward each other.
 
-[Audio cues](../src/audio/cues.ts) start a single Web Audio context on the first user gesture. Each rendered frame passes the player's pose and animation stride, camera orientation, companion position and traffic bodies to the [mixer](../src/audio/mixer.ts). The overhead map uses north-up audio. [Source placement](../src/audio/scene.ts) uses the collision footprints for muffling and the road and shoreline coordinates for footfalls. Varying playback rates use changes in vehicle position and relative distance. The audio system reads game state without updating saves or awarding points.
+Mutable poses keep frame-by-frame movement separate from React menus. The renderer uses instanced geometry, generated signage, baked contact shading and an adaptive pixel ratio. The overhead view keeps navigation available on devices without WebGL 2.
 
-[Exclusive voice focus](../src/audio/focus.ts) transfers ownership synchronously before playback requests and microphone permission. The game output gain closes after the safety limiter. Only the current owner can release focus. The recorder uses a disconnected analysis branch and never routes microphone input to the destination. [Device preferences](../src/audio/preferences.ts) have a separate storage key. See the [sound guide](SOUND.md) for lifecycle, assets and listening checks.
+## Sound and microphone ownership
 
-## Progress and ownership
+[Audio cues](../src/audio/cues.ts) unlock Web Audio on a gesture. The [mixer](../src/audio/mixer.ts) receives the player’s stride, camera orientation, companion position and moving vehicles. [Source placement](../src/audio/scene.ts) uses collision footprints for muffling and ground coordinates for footsteps. The overhead view uses north-up audio.
 
-The client and function share [scenario data](../supabase/functions/tea/missions.ts). The Edge Function selects the role and goals from the scenario. Each turn has a specific intention. A completed objective advances an index. A completed mission is recorded once, so replay cannot duplicate rewards. The [game state](../src/services/game.ts) records purchases and activity. [Study logic](../src/services/study.ts) uses the learner’s attempts to select review material.
+[Voice focus](../src/audio/focus.ts) takes ownership before speech playback or microphone permission. Only the current owner can release it. The recorder’s analysis branch never plays the microphone through the speakers. Device [volume preferences](../src/audio/preferences.ts) have their own storage key. The [sound guide](SOUND.md) covers assets and listening checks.
 
-Guest progress belongs to this browser origin. Optional sign-in enables manual snapshot upload and restore with per-user access rules and a revision check. No recorded audio is included. Scores and balances are local learning aids and cannot serve as trusted competitive rankings. See [storage and database setup](DATABASE.md).
+## Service boundaries
 
-### Storage and migration
+The [local runner](../scripts/voice-dev.mjs) and [production gateway](../api/tea.ts) serve the same browser route. Only the [private handler](../supabase/functions/tea/server.ts) sends the Sarvam credential. A health probe checks configuration. Each operation can still fail independently because of provider access, credits, a timeout or an invalid result.
 
-The active course fields stay at the top level of the browser save for compatibility. `parked` contains a validated snapshot for each previously visited inactive course. The snapshot contains the word records, study checkpoints, earned units, objective indices, completed missions, current marker, position, discoveries, conversation counts, sentence count, history and explanation preference. A switch extracts only these fields. It never adds two balances or restores an old wallet. New courses start with empty progress. Existing single-course saves gain `course: "ml"` and an empty parked collection without changing their history or rewards.
+For speech, the player reviews a Saaras transcript before sending it to the tutor. Typed or edited replies count as text practice. Sarvam 105B evaluates the current objective against the scene and recent dialogue. Bulbul reads the validated response. A playback retry can reuse the assessment. A service failure leaves the objective open. Only the game can award a mission or chest.
 
-The profile, avatar, inventory, XP, coins, streak and daily activity are shared. Tamil daily word IDs have a prefix to prevent collisions with legacy IDs. The challenge bonus is limited to one per player per local day. Each course awards its own unit chests and mission rewards once. Optional cloud sync uses the same owner-protected version-1 JSON envelope. Older entries across both histories are omitted first when a cloud copy would exceed the size budget. No relational schema change is required.
+Instant Translate requests English in one direction and the selected language in the other. Scan & Learn adds an asynchronous [document workflow](../supabase/functions/tea/documents.ts). A short-lived ticket lets the browser retrieve printed text. The translation, explanation and suggested practice use that bounded text. The server requires each vocabulary suggestion to occur in the extracted source. OCR and translation can still be inaccurate. See [upload limits and data handling](API_INTEGRATION.md#scan--learn).
 
-## From a lesson to a mission
+## What a save contains
 
-[Profile](../src/components/Profile.tsx) uses a short first visit and an edit view for returning players. Display names support English, Tamil and Malayalam. The save upgrade keeps the existing `karka:city:v2` key and fills missing fields. A saved name or a completed unit survives the upgrade. The guest save belongs to the exact browser origin, including port.
+[Game state](../src/services/game.ts) keeps the existing `karka:city:v2` browser key. The exact origin, including port, identifies a guest save. The active course stays at the top level. `parked` holds only inactive course snapshots. A legacy single-course save gains `course: "ml"` and an empty parked collection. Validation checks inactive mission indices and turn counts without requiring their content downloads.
 
-[Journey](../src/components/Journey.tsx) draws a trail of accessible buttons above [illustrated SVG scenery](../src/components/Scenery.tsx). [Learning](../src/components/Learning.tsx) records checkpoints on the same game state that the world reads. [Tamil vocabulary](../src/data/tamilVocabulary.ts) and [Chennai conversations](../supabase/functions/tea/tamilMissions.ts) are authored separately. The historical field named `ml` holds the target text in the shared lesson and response types. All language choices use the explicit course. The vocabulary, listening, ordering and rehearsal steps lead to an existing contact in town. The conversation stop reads the completed mission regardless of where the learner started it. The challenge and chest have separate completion markers. The daily activity record uses local calendar dates. A repeat lesson can update practice history without paying out again.
+| Scope | Stored information |
+| --- | --- |
+| Per course | Vocabulary attempts and mastery, unit checkpoints, completed lessons, mission steps, current marker, discoveries, player pose, history, speaking results, saved phrases and explanation preference |
+| Shared | Name, avatar, Kili’s accessories, inventory, XP, coins, hints, streak and daily activity. Achievements draw on active and parked records. |
+| Temporary | Recordings, playback cache, uploaded files and document tickets. These are excluded from progress snapshots. |
 
-## Feedback and service boundaries
+Only a first completion pays a mission or unit chest. Daily word IDs include a course prefix outside the original Malayalam course. The challenge bonus has a single shared limit per local calendar day. Scores and balances are local learning aids and can be changed by the browser owner.
 
-The local voice runner and [Vercel handler](../api/tea.ts) expose the same relative path, `/api/tea`. The health probe selects live practice when configured. Failed requests leave the current objective open and allow a deliberate switch to scripted practice. Audio playback and recording are mutually exclusive. The recorder releases tracks before waiting for transcription. Raw recordings stay out of browser saves.
-
-The tutor returns a judgment and an English reason for each component, with additional Tamil explanations in the Malayalam course. The server converts validated judgments to fixed points for intent, grammar, vocabulary, context and politeness. Deductions require a correction. A minor clarification such as an optional quantity leaves a successfully communicated intention at full credit. The client validates the result again. See the [scoring table](API_INTEGRATION.md#validation-and-progress). Only an unedited speech submission contributes to speaking trends. Word-by-word self-recording is local and ungraded. A scored mission recording carries the target in `x-karka-target`, and text actions carry `target` in the JSON body. The private handler derives the locale and voice, validates the script and constructs scene-specific instructions. The Tamil tutor uses English coaching. If the NPC's next question leaks verbatim into a learner suggestion, the handler uses the authored example for the current step and retains the model's validated judgment.
-
-[Mayura’s translation support](https://docs.sarvam.ai/api/api-guides-tutorials/models/mayura) was reviewed. The current tutor provides English explanations for both courses, plus optional Tamil explanations for Malayalam. A separate translation call would duplicate that output and delay each turn. The app uses three Sarvam products.
-
-[Deployment](DEPLOYMENT.md) covers the HTTPS gateway, firewall rule, request limits, server-only secrets and staging checks. Optional sign-in remains hidden until configured. Public guest speech does not depend on a learner account.
+Optional [cloud sync](../src/components/CloudSave.tsx) uploads or restores a version-1 snapshot manually. A revision check protects against conflicting writes. If the cloud copy grows too large, the oldest conversation records across courses are trimmed from that copy first. Local history remains unchanged by the upload. See [database setup](DATABASE.md) for row-level security and [deployment](DEPLOYMENT.md) for the HTTPS gateway and server configuration.

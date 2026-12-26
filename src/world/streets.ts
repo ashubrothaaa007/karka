@@ -110,7 +110,7 @@ export function lamp() {
   return a.bake()
 }
 
-export function roadPaint(a: Maker, chennai: boolean) {
+export function roadPaint(a: Maker, chennai: boolean, paint?: [string, string]) {
   const curb = (x: number, z: number, length: number, yaw: number) => {
     a.group([x, 0, z], yaw, () => {
       a.box('#ffdc8a', [0, .007, -.31], [length, .008, .069])
@@ -118,7 +118,7 @@ export function roadPaint(a: Maker, chennai: boolean) {
       const count = Math.ceil(length / 1.3)
       for (let i = 0; i < count; i++) {
         const t = length * ((i + .5) / count - .5)
-        const color = chennai ? i % 2 ? '#ffcf28' : '#282e45' : i % 2 ? '#fff0c4' : '#716158'
+        const color = paint?.[i % 2] ?? (chennai ? i % 2 ? '#ffcf28' : '#282e45' : i % 2 ? '#fff0c4' : '#716158')
         a.box(color, [t, -.006, 0], [length / count - .013, .045, chennai ? .24 : .156])
       }
     })
@@ -179,7 +179,7 @@ function bunting(a: Maker, x: number, z: number, yaw: number, span: number) {
   })
 }
 
-export function furniture(a: Maker, low: boolean, chennai: boolean) {
+export function furniture(a: Maker, low: boolean, chennai: boolean, paint?: [string, string]) {
   for (const [x, z, yaw] of benches) {
     a.group([x, 0, z], yaw, () => {
       for (const s of [-1, 1]) {
@@ -212,13 +212,13 @@ export function furniture(a: Maker, low: boolean, chennai: boolean) {
       a.tube('#ce904c', [s * .73, .32, 0], .223, .145, 1, 14, [0, 0, pi / 2])
       a.tube(steel, [s * .73, .32, 0], .091, .151, 1, 9, [0, 0, pi / 2])
     }
-    a.box(chennai ? '#ba403b' : '#16856e', [0, .71, 0], [1.75, .71, .96])
+    a.box(paint?.[0] ?? (chennai ? '#ba403b' : '#16856e'), [0, .71, 0], [1.75, .71, .96])
     a.box(wood, [0, .96, 0], [1.81, .18, 1.01])
-    for (let i = -3; i <= 3; i++) a.box(chennai ? '#eb634c' : '#269d79', [i * .236, .653, .5], [.19, .53, .066])
+    for (let i = -3; i <= 3; i++) a.box(paint?.[1] ?? (chennai ? '#eb634c' : '#269d79'), [i * .236, .653, .5], [.19, .53, .066])
     a.tube(wood, [0, 1.97, 0], .048, 2.05)
     a.tube('#fecc33', [0, 2.57, 0], 1.45, .42, .036, 12)
     for (let i = 0; i < 12; i++) {
-      const c = i % 2 ? ivory : chennai ? '#008587' : '#f26333'
+      const c = i % 2 ? ivory : paint?.[0] ?? (chennai ? '#008587' : '#f26333')
       const r = i * pi / 6
       const r2 = r + pi / 6
       const b: XYZ = [1.46 * Math.sin(r), 2.36, 1.46 * Math.cos(r)]
@@ -248,7 +248,7 @@ export function furniture(a: Maker, low: boolean, chennai: boolean) {
   for (const [left, right] of [[0, 4], [6, 8], [7, 9], [10, 8], [11, 9], [12, 16], [13, 17], [14, 0], [15, 11]]) {
     const [x0, z0] = lamps[left], [x1, z1] = lamps[right]
     // Preserve the view of Central's sign and clock across the south road.
-    if (chennai && x0 < 0 && x1 > 0 && z0 > 0 && z1 > 0) continue
+    if ((chennai || paint) && x0 < 0 && x1 > 0 && z0 > 0 && z1 > 0) continue
     bunting(a, (x0 + x1) / 2, (z0 + z1) / 2, Math.atan2(z0 - z1, x1 - x0), Math.hypot(z0 - z1, x1 - x0))
   }
   // The beach has low rope bollards, the quay has a steel rail.

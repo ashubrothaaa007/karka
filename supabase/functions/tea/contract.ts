@@ -1,3 +1,5 @@
+import type { Course } from './languages.ts'
+
 export const goals = ['order_one_tea', 'less_sugar', 'ask_price', 'thank'] as const
 export type Exchange = { learner: string; biju: string }
 export type Answer = {
@@ -16,22 +18,104 @@ export const maxAudioSeconds = 15
 export const sampleRate = 16000
 export const maxBytes = 44 + sampleRate * 2 * maxAudioSeconds
 
-export type VoiceTarget = 'ml' | 'ta'
+export type VoiceTarget = Course
+// Use Unicode script properties so common marks, currency, digits and danda
+// punctuation remain valid. Hindi and Marathi share Devanagari.
+const scripts: Record<VoiceTarget, RegExp> = {
+  ta: /\p{Script=Tamil}/u, ml: /\p{Script=Malayalam}/u, hi: /\p{Script=Devanagari}/u,
+  te: /\p{Script=Telugu}/u, kn: /\p{Script=Kannada}/u, bn: /\p{Script=Bengali}/u,
+  mr: /\p{Script=Devanagari}/u, gu: /\p{Script=Gujarati}/u, pa: /\p{Script=Gurmukhi}/u,
+  od: /\p{Script=Oriya}/u,
+}
+const latin = /\p{Script=Latin}/u
+const letter = /\p{L}/u
 export function isVoiceTarget(value: unknown): value is VoiceTarget {
-  return value === 'ml' || value === 'ta'
+  return typeof value === 'string' && Object.hasOwn(scripts, value)
 }
-const scripts = { ml: /[\u0d00-\u0d7f]/, ta: /[\u0b80-\u0bff]/ }
 
-// Romanized input and numbers are welcome. The other course's script is not.
-export function wrongScript(text: string, target: VoiceTarget) {
-  return scripts[target === 'ta' ? 'ml' : 'ta'].test(text)
+// Learners may code-mix, use Romanization or reply with a number.
+export function wrongScript(text: string, target: VoiceTarget | 'en') {
+  for (const ch of text) {
+    if (letter.test(ch) && !latin.test(ch) && (target === 'en' || !scripts[target].test(ch))) return true
+  }
+  return false
 }
-export function nativeText(text: string, target: VoiceTarget) {
-  return scripts[target].test(text) && !wrongScript(text, target) && /\p{L}/u.test(text)
+export function nativeText(text: string, target: VoiceTarget | 'en') {
+  const script = target === 'en' ? latin : scripts[target]
+  return !wrongScript(text, target) && Array.from(text).some(ch => letter.test(ch) && script.test(ch))
 }
 
 export function isText(value: unknown, max = 240): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= max
+}
+
+export const maxDocumentBytes = 2 * 1024 * 1024
+export const documentTypes = ['image/png', 'image/jpeg', 'application/pdf']
+export const sourceLimit = 900
+export type TranslationDirection = 'fromEnglish' | 'toEnglish'
+export type StudyPhrase = { native: string; roman: string; en: string }
+export type DocumentStudy = {
+  roman: string; explanation: string; words: StudyPhrase[]; practice: StudyPhrase
+  question: string; choices: string[]; answer: string
+}
+export type DocumentStatus = { status: 'pending'; ticket?: string } |
+  { status: 'complete' | 'partial'; text: string; truncated: boolean }
+
+// No HTML, hidden controls or bidirectional overrides in document lessons.
+export function plainText(value: unknown, max: number): value is string {
+  return isText(value, max) && !/[<>\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(value)
+}
+export function parseTranslation(raw: unknown, target: VoiceTarget, direction: TranslationDirection): string {
+  if (!plainText(raw, 2000) || !nativeText(raw, direction === 'toEnglish' ? 'en' : target))
+    throw Error('Invalid translation')
+  return raw.trim()
+}
+
+export function parseScan(raw: unknown, target: VoiceTarget): DocumentStatus {
+  const data = raw as Record<string, unknown>
+  if (data?.status === 'pending') {
+    if (data.ticket === undefined) return { status: 'pending' }
+    if (typeof data.ticket === 'string' && /^[\w-]{8,120}\.\d{13}\.[\w-]{43}$/.test(data.ticket))
+      return { status: 'pending', ticket: data.ticket }
+  }
+  if ((data?.status === 'complete' || data?.status === 'partial')
+    && plainText(data.text, sourceLimit) && nativeText(data.text, target) && typeof data.truncated === 'boolean')
+    return { status: data.status, text: data.text, truncated: data.truncated }
+  throw Error('Invalid document result')
+}
+
+// Validate evidence again at the public gateway. A generated vocabulary item
+// is useful only when the learner can find that exact expression on the page.
+export function parseStudy(raw: unknown, source: string, target: VoiceTarget): DocumentStudy {
+  if (!plainText(source, sourceLimit) || !nativeText(source, target)) throw Error('Missing source')
+  const value = raw as DocumentStudy
+  const english = (s: unknown, limit: number) => {
+    if (!plainText(s, limit) || !nativeText(s, 'en')) throw Error('Invalid guidance')
+    return s.trim()
+  }
+  const phrase = (item: StudyPhrase): StudyPhrase => {
+    if (!plainText(item?.native, 260) || !nativeText(item.native, target))
+      throw Error('Unexpected script')
+    return { native: item.native.trim(), roman: english(item.roman, 400), en: english(item.en, 400) }
+  }
+  if (!Array.isArray(value?.words) || value.words.length < 2 || value.words.length > 5)
+    throw Error('Missing vocabulary')
+  const words = value.words.map(phrase)
+  const spellings = new Set(words.map(w => w.native))
+  const { answer, choices } = value
+  const practice = phrase(value.practice)
+  const roman = english(value.roman, 3000)
+  const explanation = english(value.explanation, 600)
+  const question = english(value.question, 240)
+  if (spellings.size !== words.length || words.some(w => w.native.length > 80 || !source.includes(w.native))
+    || !Array.isArray(choices) || choices.length !== words.length || new Set(choices).size !== words.length
+    || !choices.every(w => spellings.has(w)) || !spellings.has(answer)
+    || !practice.native.includes(answer)) throw Error('Unsupported source reference')
+  const evidence = new Set(source.match(/\p{N}+/gu) ?? [])
+  for (const s of [roman, explanation, question, ...words.flatMap(w => [w.roman, w.en]), practice.native, practice.roman, practice.en]) {
+    if (s.match(/\p{N}+/gu)?.some(n => !evidence.has(n))) throw Error('Unsupported number')
+  }
+  return { roman, explanation, words, question, answer, choices: [...choices], practice }
 }
 
 // Some speech recognizers use a sentinel instead of returning an empty string.
@@ -48,18 +132,18 @@ function parseDialogue(raw: unknown, target: VoiceTarget = 'ml') {
   const fields = ['ml', 'roman', 'en', 'ta', 'suggestion', 'suggestionRoman', 'explanationEn', 'explanationTa'] as const
   const clean = {} as Omit<Answer, 'intent'>
   for (const field of fields) {
-    if (target === 'ta' && (field === 'ta' || field === 'explanationTa')) {
+    if (target !== 'ml' && (field === 'ta' || field === 'explanationTa')) {
       clean[field] = field === 'ta' ? clean.ml : ''
       continue
     }
     const text = data[field]
     if (!isText(text, field.startsWith('explanation') ? 460 : 260)) throw Error('Missing field')
-    if (target === 'ta' && wrongScript(text, target)) throw Error('Unexpected language')
+    if (target !== 'ml' && wrongScript(text, target)) throw Error('Unexpected language')
     clean[field] = text.trim()
   }
   if (!nativeText(clean.ml, target) || !nativeText(clean.suggestion, target)
     || (target === 'ml' && (!scripts.ta.test(clean.ta) || !scripts.ta.test(clean.explanationTa)))
-    || (target === 'ta' && ![clean.roman, clean.en, clean.explanationEn, clean.suggestionRoman].every(t => /[a-z]/i.test(t)))) {
+    || (target !== 'ml' && ![clean.roman, clean.en, clean.explanationEn, clean.suggestionRoman].every(t => /[a-z]/i.test(t)))) {
     throw Error('Unexpected language or intent')
   }
   return { ...clean, intent: data.intent }
@@ -115,11 +199,11 @@ export function parseAssessment(raw: unknown, target: VoiceTarget = 'ml'): Asses
   const input = raw as Record<string, unknown>
   if (input.target !== undefined && input.target !== target) throw Error('Unexpected course')
   // Tamil explanations are a separate optional bridge for Malayalam learners.
-  // The Chennai tutor always coaches in English.
+  // All other courses coach in English.
   const translation = (text: unknown) => target === 'ml' ? coachingField(text, true) : ''
   const explanation = (text: unknown) => {
     const value = coachingField(text)
-    if (target === 'ta' && (wrongScript(value, target) || !/[a-z]/i.test(value))) throw Error('Unexpected coaching language')
+    if (target !== 'ml' && (wrongScript(value, target) || !/[a-z]/i.test(value))) throw Error('Unexpected coaching language')
     return value
   }
   const scores = input.parts
@@ -156,13 +240,13 @@ export function parseAssessment(raw: unknown, target: VoiceTarget = 'ml'): Asses
   const learnerMl = coachingField(input.learnerMl, false, true)
   const learnerRoman = coachingField(input.learnerRoman, false, true)
   if ((learnerMl && !nativeText(learnerMl, target)) || (learnerRoman && !/[a-z]/i.test(learnerRoman))
-    || (target === 'ta' && wrongScript(learnerRoman, target))) {
+    || (target !== 'ml' && wrongScript(learnerRoman, target))) {
     throw Error('Invalid transcript')
   }
   return {
     ...data, target, intent: data.intent, ratings, score, parts, learnerMl, learnerRoman,
     meaningEn: explanation(input.meaningEn), meaningTa: translation(input.meaningTa),
-    suggestionEn: explanation(input.suggestionEn), suggestionTa: target === 'ta' ? data.suggestion : translation(input.suggestionTa),
+    suggestionEn: explanation(input.suggestionEn), suggestionTa: target !== 'ml' ? data.suggestion : translation(input.suggestionTa),
     vocabularyEn: explanation(input.vocabularyEn), vocabularyTa: translation(input.vocabularyTa),
     missingEn: passed ? '' : explanation(input.missingEn),
     missingTa: passed ? '' : translation(input.missingTa),

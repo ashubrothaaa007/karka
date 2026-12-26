@@ -158,7 +158,7 @@ export default function CloudSave({ game, update }: Pick<StudyProps, 'game' | 'u
       {user ? (
         <>
           <p className="ks-note">
-            Sync includes both destinations, recent conversation text and scores. Audio is never saved.
+            Sync includes all destinations, recent conversation text and scores. Audio is never saved.
           </p>
           {confirm === 'save' && total(cloudSnapshot(game), 'history') < total(game, 'history') && (
             <p>

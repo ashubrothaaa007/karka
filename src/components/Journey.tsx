@@ -1,3 +1,4 @@
+import { ToolButton } from './ToolButton'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   ArrowRight,
@@ -428,6 +429,7 @@ export function Journey(props: JourneyProps) {
               {g.coins}
             </span>
           </div>
+          <ToolButton className="kj-close kj-tools" />
           <button className="kj-today" aria-label="Daily goals" onClick={() => setBook(true)}>
             <Target />
             <span>Today</span>

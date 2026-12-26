@@ -23,9 +23,9 @@ The tests in `tests/gateway.test.ts` exercise the installed firewall SDK and the
 
 ## Reproduce the deployment
 
-Use a separate project and secrets for staging. Confirm the GitHub account and Vercel scope before linking `main`.
+For an existing installation, keep the linked project and use a protected preview. Keep production credentials out of preview environments. Confirm the GitHub account and Vercel scope before linking `main`.
 
-1. Create a Vercel project rooted at this directory with the Vite preset and Node.js 24 or newer. Keep `vercel.json` and the root `api` directory together. The pinned pnpm install and build produce `dist`. Vercel separately serves [the Node.js function](https://vercel.com/docs/functions/runtimes/node-js) in `api/tea.ts` at `/api/tea`. A static upload of `dist` supports offline practice only. The app uses a single entry point, in-memory screens and the optional `?classic=1` query string. No path rewrite is needed. Vite’s hashed assets are immutable for one year. Audio files with stable names revalidate after one hour.
+1. Use a Vercel project rooted at this directory with the Vite preset and Node.js 24 or newer. Keep `vercel.json` and the root `api` directory together. The pinned pnpm install and build produce `dist`. Vercel separately serves [the Node.js function](https://vercel.com/docs/functions/runtimes/node-js) in `api/tea.ts` at `/api/tea`. A static upload of `dist` supports offline practice only. The app uses a single entry point, in-memory screens and the optional `?classic=1` query string. No path rewrite is needed. Vite’s hashed assets are immutable for one year. Audio files with stable names revalidate after one hour.
 2. Assign one canonical HTTPS origin to the environment. Set `KARKA_APP_ORIGIN` to that exact origin with no trailing slash or path. Configure aliases to redirect to it before the app starts. Set `KARKA_SUPABASE_PROJECT_REF` to the 20-character lowercase project reference for the intended hosted Supabase project. The gateway constructs its fixed HTTPS endpoint from this reference. It never takes an endpoint from the player.
 3. Generate a private, random 32-byte value encoded as 64 hexadecimal characters with a password manager. Store it under `KARKA_GATEWAY_TOKEN` as a [Vercel server secret](https://vercel.com/docs/environment-variables) and a matching [Supabase Edge Function secret](https://supabase.com/docs/guides/functions/secrets). Set `SARVAM_API_KEY` only on Supabase. Keep production secrets out of previews, version control, build logs and every `VITE_` variable. Restrict secret access to trusted contributors and builds.
 4. Publish the `tea` function from `supabase/functions/tea` to the intended Supabase project, separately from any database migration. Preserve `[functions.tea]` in `supabase/config.toml`. The [platform JWT check](https://supabase.com/docs/guides/functions/auth-headers) is disabled specifically for this private server-to-server route. The handler verifies its own gateway token on **every** request, including health checks. A missing or incorrect token must return 401. The browser never calls the Edge Function directly.
@@ -43,9 +43,15 @@ For Git deployments, import the repository from Vercel, confirm the GitHub app c
 
 ### Boundaries and limits
 
-The browser sends same-origin POST requests with `x-karka-client: lesson`. The gateway passes the selected `x-karka-target` for WAV requests and validates course IDs. Verify both local and hosted gateways with Tamil and Malayalam. The gateway checks the canonical HTTPS origin and host, rejects cross-site requests, exposes no CORS grant and strips caller credentials before forwarding. It accepts JSON up to 12,000 bytes or mono 16 kHz PCM WAV up to 480,044 bytes. It checks streamed bytes independently of declared length. The private handler validates each action and audio format. The gateway cancels requests after 28 seconds, rejects upstream redirects and malformed responses, and returns only known fields or generic errors with caching disabled.
+The browser sends same-origin POST requests with `x-karka-client: lesson`. The gateway passes the selected `x-karka-target` for WAV requests and validates course IDs. Verify both gateways with the ten configured destinations. The gateway checks the canonical HTTPS origin and host, rejects cross-site requests, exposes no CORS grant and strips caller credentials before forwarding. It accepts JSON up to 12,000 bytes, a consented PNG, JPEG or simple one-page PDF up to 2 MiB, or mono 16 kHz PCM WAV up to 480,044 bytes. It checks streamed bytes independently of declared length. The private handler validates each action and audio format. The gateway cancels requests after 28 seconds, rejects upstream redirects and malformed responses, and returns only known fields or generic errors with caching disabled.
 
 The quota also counts health probes. [Vercel’s published limits](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting) currently allow one rate rule on Hobby, within three custom rules, using fixed windows. Counters are regional. A shared campus network may share one IP bucket. The Edge Function also caps each worker at 45 requests per minute across guests. Neither layer supplies a project-wide spending cap. Configure provider budget controls, usage monitoring and alerts before public access. A guest can call the public endpoint without an account. Origin checks alone cannot authenticate arbitrary non-browser clients.
+
+### Language tools
+
+Deploy the backward-compatible Edge handler before releasing the frontend. Keep the public origin fixed to the intended production URL. Preview domains should fail closed for live API calls. Verify the preview build, navigation and scripted practice there. Check the canonical gateway separately. Do not add the preview origin to production credentials.
+
+Translation and Scan & Learn use the same gateway and provider account. Check access to Mayura, Document AI and the tutor with a non-sensitive sample. Document jobs use a signed, language-bound ticket that expires in ten minutes. Polling also consumes rate-limit capacity. See the [request contracts](API_INTEGRATION.md). The existing snapshot format accommodates language-specific progress and phrases without a new migration.
 
 ### Staging checks before publication
 
@@ -79,7 +85,7 @@ Open [the alternate address](http://127.0.0.1:18080). The health check moves to 
 
 ## Scope and privacy
 
-The demo runs without accounts, API keys, database access or chargeable AI calls. The health check measures static server availability only. Live voice and cloud sync are unavailable in this container. For local Sarvam testing, follow the [live development instructions](../README.md).
+The demo runs without accounts, API keys, database access or chargeable AI calls. The health check measures static server availability only. Live voice, translation, document processing and cloud sync are unavailable in this container. For local Sarvam testing, follow the [live development instructions](../README.md).
 
 The build copies the browser code and the shared dialogue modules into a temporary Node stage. Only the bundled app and server configuration enter the final Nginx image. The service runs without elevated privileges on a read-only filesystem with temporary storage in `/tmp`. The build context uses an explicit file list in `.dockerignore`. Add new client source files to that list as the project grows. Keep local secrets, private material and gateway code excluded.
 

@@ -1,3 +1,4 @@
+import { destinations } from '../data/destinations'
 import {
   hasUtterance, isText, nativeText, parseAnswer, parseAssessment, wrongScript,
   type Difficulty, type Exchange, type VoiceTarget,
@@ -7,7 +8,7 @@ export const unclear = 'I couldn’t hear you clearly. Let’s try again.'
 export const unavailable = 'Voice practice is temporarily unavailable. Try again or continue with text practice.'
 export function replyIssue(text: string, target: VoiceTarget) {
   if (!hasUtterance(text)) return unclear
-  if (wrongScript(text, target)) return `Reply in ${target === 'ta' ? 'Tamil' : 'Malayalam'} script or Roman letters.`
+  if (wrongScript(text, target)) return `Reply in ${destinations[target].name} script or Roman letters.`
   return ''
 }
 const messages: Record<string, string> = {
@@ -56,7 +57,7 @@ export async function reply(step: number, text: string, history: Exchange[], sig
   return parseAnswer(answer)
 }
 
-export async function synthesize(text: string, signal: AbortSignal, mission?: number, target: VoiceTarget = 'ml'): Promise<string> {
+export async function synthesize(text: string, signal: AbortSignal, mission?: number, target: VoiceTarget | 'en' = 'ml'): Promise<string> {
   if (!nativeText(text, target)) throw Error(messages.invalid_input)
   const { audio } = await post({ action: 'speak', text, mission, target }, signal)
   if (typeof audio !== 'string' || !audio.startsWith('UklGR')) throw Error('Try replaying the audio.')

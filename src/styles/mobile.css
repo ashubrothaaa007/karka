@@ -530,8 +530,19 @@
     gap: 11px;
   }
 }
+@media (max-width: 385px) {
+  .k-signals .k-clock { flex-wrap: wrap; width: 100px; }
+  .k-clock > button:first-child { flex-basis: 100%; justify-content: center }
+  .k-clock .k-mute, .k-clock .k-tools { flex: 1; justify-content: center }
+  .k-signals > button { max-width: 100px }
+}
+@media (max-width: 389px) {
+  .k-stats .k-avatar { display: none; }
+}
+@media (max-width: 356px) {
+  .k-stats .k-counter { display: none; }
+}
 @media (max-width: 365px) {
-  .k-stats .k-avatar,
   .k-journal .k-row > span {
     display: none;
   }

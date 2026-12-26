@@ -179,10 +179,10 @@ export function Profile({
         aria-labelledby="kp-title"
       >
         <div className="kp-picture">
-          {course === 'ta' && !intro ? <Postcard course="ta" /> : <Coast />}
+          {course !== 'ml' && !intro ? <Postcard course={course} /> : <Coast />}
           <Brand
             course={course}
-            location={intro && !returning ? 'Tamil · Malayalam' : locationLabel(course)}
+            location={intro && !returning ? '10 languages · 10 cities' : locationLabel(course)}
           />
           <Kili
             size={224}
@@ -273,8 +273,8 @@ export function Profile({
                   </button>
                 ))}
               </fieldset>
-              {course === 'ta' ? (
-                <p className="kp-english">Learning Tamil · Explanations in English</p>
+              {course !== 'ml' ? (
+                <p className="kp-english">Learning {destination.name} · Explanations in English</p>
               ) : (
                 <fieldset>
                   <legend>Explain in</legend>

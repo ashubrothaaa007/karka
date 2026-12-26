@@ -77,7 +77,7 @@ try {
     await page.getByLabel('Display name').fill('Manikandan')
     await click('Let’s explore')
     await page.evaluate(() => document.fonts.ready)
-    assert.equal(await page.getByRole('radio').count(), 2)
+    assert.equal(await page.getByRole('radio').count(), 10)
     assert(await btn('Continue').isDisabled())
     await radio('Tamil').focus()
     await page.keyboard.press('Space')

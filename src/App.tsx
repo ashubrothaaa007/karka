@@ -1,3 +1,5 @@
+import { OpenTool, type ToolRequest } from './components/ToolButton'
+import { cancelVoice } from './audio/focus'
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Brand, Hud, Note, Rail, type Page } from './components/Hud'
 import { installAudio, useCityAudio } from './audio/cues'
@@ -21,6 +23,7 @@ import { spots } from './world/layout'
 import './styles/game.css'
 import './styles/mobile.css'
 
+const Tools = lazy(() => import('./components/Tools'))
 const City = lazy(() => import('./world/City'))
 const Classic = lazy(() => import('./Classic'))
 const Learning = lazy(() => import('./components/Learning').then((m) => ({ default: m.Learning })))
@@ -58,7 +61,7 @@ const motionKeys = [
 const shortcuts: Record<string, Page> = { KeyM: 'Map', KeyJ: 'Missions', KeyI: 'Inventory' }
 const loader = (
   <div className="k-load">
-    <Brand location="Tamil · Malayalam" />
+    <Brand location="10 languages · 10 cities" />
     <span>Opening KARKA…</span>
   </div>
 )
@@ -89,7 +92,15 @@ function Journey() {
   const drag = useRef<{ x: number; y: number; id: number } | null>(null)
   const pageRef = useRef(page)
   const gameRef = useRef(game)
-  const active = page === 'Explore'
+  const [tool, setTool] = useState<ToolRequest>()
+  const active = page === 'Explore' && !tool
+  const showTool = (request: ToolRequest) => {
+    release(input)
+    drag.current = null
+    player.speed = 0
+    cancelVoice()
+    setTool(request)
+  }
   const flat = game.simplified || failed
   const arrived = useRef(-1)
   const lastPosition = useRef('')
@@ -131,6 +142,7 @@ function Journey() {
     [input, player, change],
   )
   const travel = (next: Course) => {
+    cancelVoice()
     if (next === game.course && page !== 'Welcome') {
       go('Explore')
       return
@@ -233,6 +245,13 @@ function Journey() {
       if (pageRef.current === 'Explore') setMinutes((n) => n + 1)
     }, 15000)
     function down(e: KeyboardEvent) {
+      if (tool) {
+        if (e.code === 'Escape') {
+          e.preventDefault()
+          setTool(undefined)
+        }
+        return
+      }
       if (
         e.altKey ||
         e.metaKey ||
@@ -285,7 +304,7 @@ function Journey() {
       window.removeEventListener('blur', clear)
       window.removeEventListener('pagehide', clear)
     }
-  }, [talk, go, input, player, save])
+  }, [talk, go, input, player, save, tool])
   const world = {
     input,
     game,
@@ -303,6 +322,7 @@ function Journey() {
   const panels = { game, go, update: change }
   const study = { game, update: change, track, onClose: () => go('Explore') }
   return (
+    <OpenTool.Provider value={showTool}>
     <div className="k-game" data-course={game.course}>
       <div
         key={game.course}
@@ -336,7 +356,7 @@ function Journey() {
           </SceneBoundary>
         )}
       </div>
-      {active && (
+      {page === 'Explore' && (
         <Hud
           available={available}
           game={game}
@@ -375,7 +395,7 @@ function Journey() {
         />
       )}
       {page === 'Arriving' && <Arrival game={game} />}
-      {page === 'Kili' && <Companion {...panels} />}
+      {page === 'Kili' && <Companion near={near} {...panels} />}
       {page === 'Inventory' && <Inventory {...panels} />}
       {(page === 'Missions' || page === 'Map') && (
         <Journal {...panels} player={player} track={track} map={page === 'Map'} />
@@ -425,7 +445,11 @@ function Journey() {
           />
         )}
       </Suspense>
+      {tool && <Suspense fallback={loader}>
+        <Tools game={game} update={change} request={tool} close={() => setTool(undefined)} />
+      </Suspense>}
     </div>
+    </OpenTool.Provider>
   )
 }
 export default function App() {

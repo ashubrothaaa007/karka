@@ -2,6 +2,7 @@ import {
   BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Euler, Float32BufferAttribute,
   IcosahedronGeometry, Matrix3, Matrix4, Quaternion, SRGBColorSpace, Vector3,
 } from 'three'
+import { destinations, type Course } from '../data/destinations'
 
 export type XYZ = [number, number, number]
 export const pi = Math.PI
@@ -136,9 +137,10 @@ export function paint(size: number, draw: (ctx: CanvasRenderingContext2D) => voi
   return texture
 }
 
-export function makeSigns(low: boolean, labels: string[][], chennai: boolean) {
+export function makeSigns(low: boolean, labels: string[][], course: Course) {
   const size = low ? 1024 : 2048
-  const script = chennai ? '850 95px "Noto Sans Tamil Variable"' : '850 74px "Noto Sans Malayalam Variable"'
+  const nativeFirst = course !== 'ml'
+  const script = '850 ' + (nativeFirst ? 95 : 74) + 'px "' + destinations[course].font + '"'
   function draw(ctx: CanvasRenderingContext2D) {
     ctx.save()
     ctx.scale(size / 2048, size / 2048)
@@ -152,19 +154,19 @@ export function makeSigns(low: boolean, labels: string[][], chennai: boolean) {
       ctx.strokeStyle = accent
       ctx.lineWidth = 4
       ctx.strokeRect(x + 15, y + 15, 994, 226)
-      ctx.font = chennai ? '950 68px "Nunito Variable", sans-serif' : '950 92px "Nunito Variable", sans-serif'
+      ctx.font = nativeFirst ? '950 68px "Nunito Variable", sans-serif' : '950 92px "Nunito Variable", sans-serif'
       ctx.fillStyle = (i === 4 || i >= 14) ? accent : '#fffce6'
-      ctx.fillText(english, x + 512, y + (chennai ? 193 : 88), 945)
+      ctx.fillText(english, x + 512, y + (nativeFirst ? 193 : 88), 945)
       ctx.font = script + ', sans-serif'
       ctx.fillStyle = accent
-      ctx.fillText(local, x + 512, y + (chennai ? 94 : 184), chennai ? 932 : 860)
+      ctx.fillText(local, x + 512, y + (nativeFirst ? 94 : 184), nativeFirst ? 932 : 860)
     })
     ctx.restore()
   }
   const texture = paint(size, draw)
   if (document.fonts) {
     void Promise.all([
-      document.fonts.load(script, chennai ? 'டீ' : 'ചായ'),
+      document.fonts.load(script, labels[0][1]),
       document.fonts.load('950 92px "Nunito Variable"', 'ABC'),
     ]).then(() => {
       draw(texture.image.getContext('2d')!)

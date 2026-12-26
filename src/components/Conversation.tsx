@@ -1,3 +1,4 @@
+import { ToolButton } from './ToolButton'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
@@ -239,6 +240,7 @@ export function Feedback({
             <i>{result?.suggestionRoman ?? turn.reply.roman}</i>
             {result && <p lang={language}>{ta ? result.suggestionTa : result.suggestionEn}</p>}
             <Listen audio={audio} text={result?.suggestion ?? turn.reply.ml} short />
+            <ToolButton tab={0} seed={result?.suggestion ?? turn.reply.ml} className="kc-plain" />
           </div>
         </div>
       </div>
@@ -881,8 +883,8 @@ function Dialogue({
               </p>
             </div>
             {!live && <span className="kc-mode">Scripted practice</span>}
-            {answer && course === 'ta' ? (
-              <span className="kc-mode kc-language" lang="ta">தமிழ்</span>
+            {answer && course !== 'ml' ? (
+              <span className="kc-mode kc-language" lang={course}>{destinations[course].native}</span>
             ) : answer ? (
               <button
                 className="kc-plain kc-language"

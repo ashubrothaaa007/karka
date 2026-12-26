@@ -206,3 +206,88 @@ test('never relays error detail, untrusted response fields or invalid assessment
   network.mockRejectedValueOnce(new DOMException(token, 'TimeoutError'))
   expect(await (await gateway.fetch(request())).json()).toEqual({ error: 'timeout' })
 })
+
+test('translates and studies one consented document end-to-end without forwarding private metadata', async () => {
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
+  const binary = { 'content-type': 'image/png', 'x-karka-consent': 'yes', 'x-karka-target': 'te' }
+  for (const invalid of [
+    { ...binary, 'x-karka-consent': '' }, { ...binary, 'x-karka-target': 'unknown' },
+    { ...binary, 'x-karka-target': '' },
+  ]) expect((await gateway.fetch(request(png, invalid))).status).toBe(400)
+  expect((await gateway.fetch(request(png, { ...binary, 'content-length': '2097153' }))).status).toBe(413)
+  expect(network).not.toHaveBeenCalled()
+
+  const job_id = '019ff577-91b7-7dde-b128-c5f418d06881'
+  const job = { status: 'pending', job_id, private: token, status_url: 'https://example.invalid/private' }
+  provider.mockResolvedValueOnce(Response.json(job, { status: 201 }))
+  const start = await gateway.fetch(request(png, { ...binary, cookie: 'session', 'x-karka-token': 'caller' }))
+  expect(start.headers.get('cache-control')).toContain('no-store')
+  const issued = await start.json()
+  expect(issued).toEqual({ status: 'pending', ticket: expect.any(String) })
+  expect(issued.ticket).not.toContain(token)
+  expect(new Headers(network.mock.lastCall?.[1]?.headers).get('cookie')).toBeNull()
+  const [endpoint, init] = provider.mock.lastCall!
+  expect(endpoint).toBe('https://api.sarvam.ai/doc-ai/v1/job/parse')
+  expect(init?.redirect).toBe('error')
+  const form = init?.body as FormData
+  expect(form.get('language')).toBe('te-IN')
+  expect((form.get('file') as File).name).toBe('scan.png')
+
+  const run = async (payload: object) => gateway.fetch(request(JSON.stringify(payload)))
+  const scan = { action: 'scan', target: 'te', ticket: issued.ticket }
+  expect((await run({ ...scan, target: 'hi' })).status).toBe(400)
+  expect(provider).toHaveBeenCalledTimes(1)
+  provider.mockResolvedValueOnce(Response.json({ ...job, status: 'running' }))
+  expect(await (await run(scan)).json()).toEqual({ status: 'pending' })
+  expect(provider.mock.lastCall?.[0]).toBe('https://api.sarvam.ai/doc-ai/v1/job/' + job_id + '/status')
+  expect(provider.mock.lastCall?.[1]?.method).toBe('GET')
+  const text = 'ఇడ్లీ ₹80\nదోసె ₹60\nటీ ₹20'
+  const completed = { ...job, status: 'completed' }
+  provider.mockResolvedValueOnce(Response.json(completed)).mockResolvedValueOnce(Response.json({
+    ...completed, type: 'digitise', documents: [{
+      filename: 'private', status: 'completed', page_count: 1, partial: false, warnings: [],
+      pages: [{ status: 'completed', page_num: 1, blocks: [{ text, layout_tag: 'paragraph', reading_order: 1 }] }],
+    }],
+  }))
+  expect(await (await run(scan)).json()).toEqual({ status: 'complete', text, truncated: false })
+  expect(provider.mock.lastCall?.[0]).toBe('https://api.sarvam.ai/doc-ai/v1/job/' + job_id + '/results')
+  expect(provider.mock.lastCall?.[1]?.method).toBe('GET')
+
+  const translation = 'Idli ₹80\nDosa ₹60\nTea ₹20'
+  provider.mockResolvedValueOnce(Response.json({ translated_text: translation, secret: token }))
+  expect(await (await run({ action: 'translate', direction: 'toEnglish', target: 'te', text })).json())
+    .toEqual({ translation })
+  const model = {
+    roman: 'Idli ₹80\nDose ₹60\nTee ₹20', explanation: 'Tee means tea.', menu: true,
+    words: [{ native: 'ఇడ్లీ', roman: 'idli', en: 'idli' }, { native: 'టీ', roman: 'tee', en: 'tea' }],
+    xp: 1e6, private: token, practice: { native: 'కాఫీ' },
+  }
+  provider.mockResolvedValueOnce(Response.json({ choices: [{ message: { content: JSON.stringify(model) } }] }))
+  const lesson = await run({ action: 'study', target: 'te', text, translation })
+  const { study } = await lesson.json()
+  expect(study).toMatchObject({ roman: model.roman, explanation: model.explanation, words: model.words, answer: 'ఇడ్లీ' })
+  expect(study.choices).toEqual(expect.arrayContaining(['ఇడ్లీ', 'టీ']))
+  expect(study.practice.native).toContain('ఇడ్లీ')
+  expect(study).not.toHaveProperty('xp')
+  expect(study).not.toHaveProperty('private')
+  const coaching = JSON.parse(String(provider.mock.lastCall?.[1]?.body))
+  expect(coaching.model).toBe('sarvam-105b')
+  expect(JSON.parse(coaching.messages[1].content)).toEqual({ source: text, translation })
+  expect(provider).toHaveBeenCalledTimes(6)
+})
+
+test('production path strips provider data and distinguishes failed OCR from silence', async () => {
+  const mockEdge = (response: Response) =>
+    network.mockResolvedValueOnce(new Response(null, { status: 204 })).mockResolvedValueOnce(response)
+  const scan = JSON.stringify({ action: 'scan', ticket: 'fixture', target: 'kn' })
+  mockEdge(new Response(token, { status: 422 }))
+  expect(await (await gateway.fetch(request(scan))).json()).toEqual({ error: 'unreadable' })
+  mockEdge(Response.json({ status: 'complete', text: 'चाय', truncated: false }))
+  expect((await gateway.fetch(request(scan))).status).toBe(502)
+  const translation = JSON.stringify({ action: 'translate', direction: 'toEnglish', target: 'mr', text: 'चहा' })
+  mockEdge(Response.json({ translation: 'चहा' }))
+  expect((await gateway.fetch(request(translation))).status).toBe(502)
+  mockEdge(Response.json({ translation: 'Tea', key: token }))
+  expect(await (await gateway.fetch(request(translation))).json()).toEqual({ translation: 'Tea' })
+})

@@ -4,7 +4,7 @@
   --color-forest: #103e30;
   --color-leaf: #218649;
   --color-ivory: #fffdf2;
-  --font-sans: "Nunito Variable", "Noto Sans Malayalam Variable", "Noto Sans Tamil Variable", sans-serif;
+  --font-sans: "Nunito Variable", "Noto Sans Malayalam Variable", "Noto Sans Tamil Variable", "Noto Sans Devanagari Variable", "Noto Sans Telugu Variable", "Noto Sans Kannada Variable", "Noto Sans Bengali Variable", "Noto Sans Gujarati Variable", "Noto Sans Gurmukhi Variable", "Noto Sans Oriya Variable", sans-serif;
 }
 
 body { color: var(--color-forest); background: var(--color-ivory); font-weight: 600; }

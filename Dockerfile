@@ -5,7 +5,8 @@ RUN corepack enable && pnpm install --frozen-lockfile
 COPY tsconfig.json vite.config.ts index.html ./
 COPY public/ public/
 COPY src/ src/
-COPY supabase/functions/tea/contract.ts supabase/functions/tea/missions.ts supabase/functions/tea/tamilMissions.ts supabase/functions/tea/
+COPY supabase/functions/tea/contract.ts supabase/functions/tea/missions.ts supabase/functions/tea/tamilMissions.ts supabase/functions/tea/languages.ts supabase/functions/tea/
+COPY supabase/functions/tea/packs/ supabase/functions/tea/packs/
 RUN pnpm run build
 
 FROM nginxinc/nginx-unprivileged:stable-alpine

@@ -1,3 +1,4 @@
+import { destinations } from '../data/destinations'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { RotateCcw, Snail, Square, Volume2 } from 'lucide-react'
 import { synthesize } from '../services/voice'
@@ -5,8 +6,8 @@ import { nativeText, type VoiceTarget } from '../../supabase/functions/tea/contr
 import { startSpeech, voiceMuted } from '../audio/focus'
 import { subscribeSound } from '../audio/preferences'
 
-export function useStudyAudio(live: boolean, mission?: number, course: VoiceTarget = 'ml') {
-  const language = course === 'ta' ? 'Tamil' : 'Malayalam'
+export function useStudyAudio(live: boolean, mission?: number, course: VoiceTarget | 'en' = 'ml') {
+  const language = course === 'en' ? 'English' : destinations[course].name
   const muted = useSyncExternalStore(subscribeSound, voiceMuted, voiceMuted)
   const [playing, setPlaying] = useState('')
   const [message, setMessage] = useState('')
@@ -78,8 +79,9 @@ export function useStudyAudio(live: boolean, mission?: number, course: VoiceTarg
     try {
       if (!nativeText(text, course)) return failure()
       if (!live) {
-        const voices = window.speechSynthesis?.getVoices().filter((v) => v.lang.toLowerCase().split(/[-_]/)[0] === course)
-        const voice = voices?.find((v) => v.lang.replace('_', '-').toLowerCase() === course + '-in') ?? voices?.[0]
+        const code = course === 'od' ? 'or' : course
+        const voices = window.speechSynthesis?.getVoices().filter((v) => v.lang.toLowerCase().split(/[-_]/)[0] === code)
+        const voice = voices?.find((v) => v.lang.replace('_', '-').toLowerCase() === code + '-in') ?? voices?.[0]
         if (!voice) return done(`${language} audio is unavailable. Follow the pronunciation guide instead.`)
         const line = new SpeechSynthesisUtterance(text)
         line.voice = voice

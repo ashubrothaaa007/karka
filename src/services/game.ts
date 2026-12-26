@@ -18,6 +18,9 @@ export type HistoryEntry = {
   step?: number
   source?: 'conversation' | 'practice'
   assessment?: Assessment
+  // Older coaching may quote another script. It can be read in Progress
+  // without resubmitting those lines as context for a new live turn.
+  archivedAssessment?: Assessment
   transcript?: string
   finished?: boolean
   time: number
@@ -48,8 +51,11 @@ export type CourseProgress = Pick<
   | 'words'
   | 'lessons'
   | 'position'
+  | 'phrases'
 >
+export type SavedPhrase = { native: string; meaning: string; roman: string }
 export type Game = {
+  phrases?: SavedPhrase[]
   course: Course
   parked: Partial<Record<Course, CourseProgress>>
   sentences: number
@@ -130,6 +136,7 @@ export function newGame(): Game {
 function snapshot(g: CourseProgress): CourseProgress {
   const {
     language,
+    phrases = [],
     path,
     conversations,
     sentences,
@@ -144,6 +151,7 @@ function snapshot(g: CourseProgress): CourseProgress {
   } = g
   return {
     language,
+    phrases,
     path,
     conversations,
     sentences,
@@ -161,6 +169,17 @@ function snapshot(g: CourseProgress): CourseProgress {
 export function progressFor(g: Game, course: Course): CourseProgress {
   if (course === g.course) return snapshot(g)
   return snapshot(g.parked[course] ?? newGame())
+}
+
+export function editPhrasebook(g: Game, course: Course, entry: SavedPhrase, remove = false): Game {
+  const save = progressFor(g, course)
+  const previous = save.phrases ?? []
+  const different = (p: SavedPhrase) => p.native.normalize() !== entry.native.normalize() || p.meaning !== entry.meaning
+  if (!remove && (previous.length >= 80 || !previous.every(different))) return g
+  const phrases = remove ? previous.filter(different) : [entry, ...previous]
+  return course === g.course
+    ? { ...g, phrases }
+    : { ...g, parked: { ...g.parked, [course]: { ...save, phrases } } }
 }
 
 export function switchCourse(g: Game, course: Course): Game {
@@ -195,7 +214,7 @@ export function equip(game: Game, id: string): Game {
 }
 
 export const unlocked = (g: Game, i: number) =>
-  !!missionsFor(g.course)[i] && (i === 0 || i >= storyCount || g.completed.includes(i - 1))
+  !!spots[i] && (i === 0 || i >= storyCount || g.completed.includes(i - 1))
 export const level = (g: Game) => 1 + Math.floor(g.xp / 250)
 
 export function dateKey(d = new Date()) {
@@ -287,7 +306,10 @@ export function validGame(data: unknown): data is Game {
 }
 
 function validActive(g: Game) {
-  const missions = missionsFor(g.course)
+  // Save checks must never need to load inactive destinations.
+  const sizes = g.course === 'ml' || g.course === 'ta'
+    ? missionsFor(g.course).map(m => m.turns.length)
+    : [4, 3, 3, 3, 3, 3, 2, 2]
   const count = (n: number) => Number.isSafeInteger(n) && n >= 0
   const list = (ids: number[]) =>
     Array.isArray(ids) && ids.every((i) => count(i) && !!spots[i]) && new Set(ids).size === ids.length
@@ -300,7 +322,9 @@ function validActive(g: Game) {
     count(g.coinsEarned) &&
     count(g.conversations) &&
     count(g.sentences) &&
-    (g.course !== 'ta' || g.language === 'en') &&
+    (g.course === 'ml' || g.language === 'en') &&
+    (g.phrases === undefined || (Array.isArray(g.phrases) && g.phrases.length <= 80 &&
+      g.phrases.every(p => p && [p.native, p.meaning, p.roman].every(t => typeof t === 'string' && t.length <= 2000)))) &&
     record(g.path) &&
     Object.values(g.path).every(count) &&
     record(g.daily) &&
@@ -324,8 +348,8 @@ function validActive(g: Game) {
     count(g.target) &&
     unlocked(g, g.target) &&
     Array.isArray(g.steps) &&
-    g.steps.length === missions.length &&
-    g.steps.every((s, i) => count(s) && s < missions[i].turns.length) &&
+    g.steps.length === sizes.length &&
+    g.steps.every((s, i) => count(s) && s < sizes[i]) &&
     Array.isArray(g.history) &&
     g.history.length <= 500 &&
     g.history.every(
@@ -333,13 +357,15 @@ function validActive(g: Game) {
         e &&
         count(e.time) &&
         Number.isInteger(e.mission) &&
-        !!missions[e.mission] &&
+        !!sizes[e.mission] &&
         typeof e.passed === 'boolean' &&
         typeof e.spoken === 'boolean' &&
         typeof e.live === 'boolean' &&
-        (e.step === undefined || (count(e.step) && !!missions[e.mission].turns[e.step])) &&
+        (e.step === undefined || (count(e.step) && e.step < sizes[e.mission])) &&
         (e.transcript === undefined || typeof e.transcript === 'string') &&
         (e.assessment === undefined || validateAssessment(e.assessment, g.course)) &&
+        (e.archivedAssessment === undefined ||
+          (e.assessment === undefined && legacyAssessment(e.archivedAssessment, g.course))) &&
         [e.reply, e.prompt, e.feedback].every((s) => typeof s === 'string') &&
         (e.score === undefined || (Number.isFinite(e.score) && e.score >= 0 && e.score <= 100)) &&
         (!e.ratings || Object.values(e.ratings).every(Number.isFinite)),
@@ -361,6 +387,33 @@ function validActive(g: Game) {
     canStand(g.position)
   )
 }
+// Before the regional expansion the Tamil and Malayalam validators checked
+// only for leakage between those two scripts. Check the old record against
+// the same rubric, target and field bounds, ignoring only other scripts for
+// this validation pass. Never use the masked text for display or playback.
+function legacyAssessment(value: Assessment, course: Course) {
+  if (course !== 'ml' && course !== 'ta') return false
+  const other = /(?![\p{Script=Tamil}\p{Script=Malayalam}\p{Script=Latin}])\p{L}/gu
+  let changed = false
+  const checked = JSON.stringify(value, (_, field) => {
+    if (typeof field !== 'string') return field
+    return field.replace(other, (letter) => {
+      changed = true
+      return 'x'.repeat(letter.length)
+    })
+  })
+  return changed && validateAssessment(JSON.parse(checked), course)
+}
+
+function recoverHistory(history: HistoryEntry[], course: Course) {
+  if (!Array.isArray(history) || history.length > 500) return history
+  return history.map((entry) => {
+    if (!entry?.assessment || entry.archivedAssessment || validateAssessment(entry.assessment, course)) return entry
+    const { assessment, ...rest } = entry
+    return legacyAssessment(assessment, course) ? { ...rest, archivedAssessment: assessment } : entry
+  })
+}
+
 // Keep the original slot so a returning guest retains the active objective,
 // cosmetics, vocabulary and history. Missing profile fields never reset a save.
 export function upgradeGame(data: unknown): Game | null {
@@ -382,7 +435,16 @@ export function upgradeGame(data: unknown): Game | null {
     profileReady: typeof old.name === 'string' && !!old.name.trim() && old.name !== 'Explorer',
     ...old,
   }
-  if (!validGame(migrated)) return null
+  if (!validGame(migrated)) {
+    if (!migrated.parked || Array.isArray(migrated.parked) || typeof migrated.parked !== 'object') return null
+    if (migrated.history) migrated.history = recoverHistory(migrated.history, migrated.course)
+    migrated.parked = { ...migrated.parked }
+    for (const course of ['ml', 'ta'] as const) {
+      const saved = migrated.parked[course]
+      if (saved) migrated.parked[course] = { ...saved, history: recoverHistory(saved.history, course) }
+    }
+    if (!validGame(migrated)) return null
+  }
   if (!old.daily) {
     for (const entry of migrated.history) {
       if (!hasUtterance(entry.reply)) continue
@@ -415,6 +477,17 @@ export function readGame(): { game: Game; returning: boolean } {
   } else game.steps[0] = Math.min(old.step, missionsFor('ml')[0].turns.length - 1)
   return { game, returning: false }
 }
+// Another tab can save a different destination while the pack loads.
+export async function prepareSavedCourse(load: (course: Course) => Promise<void>) {
+  let course = readGame().game.course
+  for (;;) {
+    await load(course)
+    const latest = readGame().game.course
+    if (latest === course) return
+    course = latest
+  }
+}
+
 export function saveGame(game: Game) {
   try {
     localStorage.setItem(slot, JSON.stringify(game))

@@ -1,3 +1,4 @@
+import { Vista } from './RegionalCard'
 import { lazy, Suspense } from 'react'
 import type { Course } from '../data/destinations'
 
@@ -185,6 +186,11 @@ export function Landscape({ variant, course = 'ml' }: { variant: number; course?
         </g>
       ))}
       <g opacity=".92">
+        {course !== 'ml' ? <>
+          <svg x="22" y="112" width="288" height="144" viewBox="0 0 440 220"><Vista course={course}/></svg>
+          <svg x="587" y="830" width="288" height="144" viewBox="0 0 440 220"><Vista course={course}/></svg>
+          <Auto />
+        </> : <>
         <Palm x={41} y={252} s={0.91} lean={12} />
         <Palm x={213} y={389} s={0.71} lean={-9} />
         <House x={131} y={407} s={0.98} />
@@ -195,6 +201,7 @@ export function Landscape({ variant, course = 'ml' }: { variant: number; course?
         <Auto />
         <House x={686} y={1060} s={0.68} />
         <Palm x={55} y={1102} s={1.04} lean={5} />
+        </>}
       </g>
     </svg>
   )

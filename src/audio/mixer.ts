@@ -4,7 +4,7 @@ import type { Actor } from '../world/motion'
 import { getSound } from './preferences'
 import { getFocus } from './focus'
 import { StreetSound, Strides, ground, type Emitter, type Position, type Bus } from './scene'
-import { synthesize, petCues, type Effect, type Cue } from './synthesis'
+import { synthesize, isFoley, petCues, type Effect, type Cue } from './synthesis'
 
 const buses: Bus[] = ['environment', 'vehicles', 'character', 'effects', 'mascot']
 type Clip = Emitter['clip']
@@ -244,6 +244,10 @@ export class Mixer {
   }
   private spot = (e: Emitter) => {
     if (this.muted || !getSound()[e.bus]) return
+    if (isFoley(e.clip)) {
+      this.effect(e.clip, e.bus, e.level, 0, e.rate, e.point)
+      return
+    }
     const buffer = this.files.get(e.clip)
     if (!buffer) {
       this.load(e.clip, e.once ? e : undefined)

@@ -1,3 +1,4 @@
+import { ToolButton } from './ToolButton'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Backpack,
@@ -204,7 +205,7 @@ export function Inventory({ game: g, update, go }: Panel) {
     </Sheet>
   )
 }
-export function Companion({ game: g, go }: Pick<Panel, 'game' | 'go'>) {
+export function Companion({ game: g, go, near }: Pick<Panel, 'game' | 'go'> & { near:number }) {
   const m = missionsFor(g.course)[g.target],
     step = g.steps[g.target],
     turn = m.turns[step]
@@ -247,6 +248,11 @@ export function Companion({ game: g, go }: Pick<Panel, 'game' | 'go'>) {
             <small>Where to next</small>
             {g.name}, follow the mint diamond to {m.npc} at {m.place}. {turn.goal}.
           </div>
+          {[1,4,5].includes(near) && <div className="k-buttons">
+            <ToolButton tab={near === 1 ? 0 : 1}
+              seed={near === 1 ? missionsFor(g.course)[1].turns[0].reply.ml : undefined}
+              label={near === 1 ? 'Practise asking for a ride?' : near === 4 ? 'Need help understanding a ticket?' : 'Let’s read the menu together.'} />
+          </div>}
           <div className="k-phrase">
             <small>Try saying</small>
             <h2 lang={g.course}>{turn.reply.ml}</h2>
@@ -260,6 +266,7 @@ export function Companion({ game: g, go }: Pick<Panel, 'game' | 'go'>) {
                 {audio.playing ? <Square /> : <Headphones />}
                 {audio.playing ? 'Stop' : 'Listen slowly'}
               </button>
+              <ToolButton tab={0} seed={turn.reply.ml} />
               <button className="k-alt" disabled={busy} onClick={ask}>
                 <Sparkles />
                 {busy ? 'Asking…' : g.live ? 'Ask Kili' : 'Show a tip'}

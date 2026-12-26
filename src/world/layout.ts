@@ -1,7 +1,14 @@
+import type { Course } from '../data/destinations'
+
 // X runs east, -Z north. Coordinates and dimensions are in metres, centred on the junction.
 export type Point = { x: number; z: number }
 export type Rect = Point & { w: number; d: number; h: number }
 export const bound = 34
+// Shared by the painted ground, footfalls and the overhead map. Roads have
+// priority. The park paths cross each lawn to the east-facing landmark.
+export const lawns = [-17.9, 4.01].map(z => ({ x: 29.25, z, w: 4.92, d: 13.9, path: 5.08, width: 2.177 }))
+export const garden = (c: Course) => c === 'hi' || c === 'kn'
+export const waterfront = (c: Course) => c === 'ta' || c === 'ml' || c === 'mr' || c === 'bn' || c === 'gu'
 export const playerRadius = .36
 export const spawn: Point = { x: 0, z: 8.8 }
 export const spots: (Point & { yaw: number })[] = [

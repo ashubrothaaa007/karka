@@ -1,3 +1,4 @@
+import { ToolButton } from './ToolButton'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Gift, Headphones, MapPin, Mic, Play, RotateCcw, Square, Volume2, X } from 'lucide-react'
 import { missionsFor } from '../data/missions'
@@ -126,6 +127,7 @@ function Card({ game, update, next, word, position }: Drill & { word: Vocab; pos
         <button type="button" className="ks-btn" disabled={busy} onClick={() => void audio.speak(example.ml)}>
           <Volume2 /> Hear phrase
         </button>
+        <ToolButton tab={0} seed={word.ml} disabled={busy} className="ks-btn" />
       </div>
       <div className="ks-between ks-span">
         <p role="status">
@@ -209,6 +211,7 @@ function Match({ game, update, next, word, position }: Drill & { word: Vocab; po
             <span lang={game.language}>{word[game.language]}</span>
           </strong>
           <p lang={game.course}>{word.example.ml}</p>
+          <ToolButton tab={0} seed={word.example.ml} className="ks-btn" />
           <div className="ks-actions">
             {correct ? (
               <button className="ks-btn ks-bright" onClick={next}>

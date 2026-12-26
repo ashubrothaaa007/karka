@@ -456,3 +456,39 @@
     font-size: 14px;
   }
 }
+.kd-sheet {
+  width: min(1360px, 100%);
+  padding: clamp(14px, 1.65vw, 26px);
+  scroll-padding-block: 10px 86px;
+}
+.kd-options { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; padding: 5px; }
+.kd-head { margin-bottom: 12px; }
+.kd-option .kd-copy { padding: 8px 12px 55px; }
+.kd-option .kd-copy strong { font-size: 23px; }
+.kd-option .kd-copy b { font-size: 16px; }
+.kd-option .kd-copy > span, .kd-option .kd-copy p { font-size: 14px; line-height: 1.32; }
+.kd-option .kd-copy p { margin: 5px 0; }
+.kd-copy small { display: block; font-size: 12px; color: #41665d; font-weight: 800; }
+.kd-start {
+  display:flex; align-items:center; justify-content:center; gap:8px;
+  position:absolute; z-index:1; inset: auto 12px 10px; border-radius:14px;
+  background:#def5d2; color:var(--ink); font-weight:950; min-height:36px;
+}
+.kd-option input:checked ~ .kd-start, .kd-start:hover {background: var(--ink); color:var(--mint)}
+.kd-sheet footer {position:sticky; z-index:2; bottom: -26px; background:linear-gradient(transparent,#fffcf2 20%); padding: 16px 0 10px; margin: 0; text-align:center}
+.kd-sheet footer .kp-submit {margin: 0 auto 6px; min-height:44px}
+@media(max-width:1140px) { .kd-options { grid-template-columns: repeat(3, minmax(0,1fr)); } }
+@media(max-width:760px) { .kd-options { grid-template-columns: repeat(2, minmax(0,1fr)); gap:12px; } }
+@media(max-width:570px), (max-height:520px) {
+  .kd-sheet footer { bottom:-14px }
+  .kd-options {grid-template-columns: 1fr}
+  .kd-choice {display:grid;grid-template-columns:36% minmax(0,1fr);align-items:center}
+  .kd-option .kd-postcard { margin: 4px 5% 36px; width: 95%; border-radius: 9px }
+  .kd-option .kd-copy {padding: 12px}
+  .kd-option .kd-copy strong {font-size: 19px}
+  .kd-option .kd-copy > span, .kd-option .kd-copy p { font-size: 13px; }
+  .kd-start { right: auto; left: 7px; width: 34%; font-size:14px; gap:3px }
+  .kd-current {display:none}
+  .kd-tick {left:5px;top:4px;width:23px;height:23px}
+}
+@media (min-width: 740px) and (max-height:520px) { .kd-options {grid-template-columns:1fr 1fr} }

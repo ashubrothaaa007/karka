@@ -1,6 +1,29 @@
 # Verification notes
 
+## Ten-city release candidate
+
+The current suite passed 169 tests in 20 files with two workers and a 30-second ceiling per test. Parallel Playwright sessions on the same Windows host caused timeouts at the default five-second ceiling. The complete rerun used the same assertions. TypeScript, a production build, dependency audits and the client credential scan passed.
+
+| Coverage | Evidence |
+| --- | --- |
+| All ten destinations | A fresh desktop browser and a touch-emulated browser each walked to a character, checked native sign rendering and fonts, submitted an authored reply and opened vocabulary. Switching back and reloading preserved each course’s history, position, vocabulary and path. Health was stubbed offline. |
+| Study and rewards | The automated course tests check example links, native scripts, both story and optional dialogue, first-unit progress, switching, reloaded saves and prevention of repeated rewards. |
+| Voice contracts | Local provider fixtures check language selection, transcription, synthesis and five-part coaching. The tests include failure paths. Live voice quality has not been checked by a fluent speaker in each region. |
+| Translation and scanning | Browser fixtures cover ten distinct menus, rejected files, consent, failed upload and retry, asynchronous polling, a partial result, correction, translation, vocabulary, a quiz and saving across languages. These are simulated provider responses. |
+| Live services | A local server test sent one synthetic Odia request through Bulbul, Saaras and the tutor. The transcribed order was accepted. Hindi and Odia translated both ways using Mayura. The Hindi reverse translation confused ginger tea with ginger ale. |
+| Database | Authenticated synthetic owners exercised create, read, update, cross-account denial, spoofed ownership and malformed snapshot rejection. All synthetic rows rolled back. |
+
+Run `pnpm test:regions` for the browser matrix and `pnpm test:tools` for the tools. Run `pnpm test --maxWorkers=2 --testTimeout=30000` when sharing a test machine. The previous bilingual baseline below records earlier results and the original 3D size warning.
+
+### Frontend size and audio
+
+The production build emitted the shared Three.js and React Three Fiber dependency at 925.10 kB minified, 243.36 kB gzip. Vite still flags it. The 3D engine is shared by the welcome backdrop and playable worlds. Splitting the same renderer across smaller files would still require loading those dependencies together. New lesson chunks are 12–17 kB each before compression. Each regional district has its own import. The language tools panel loads separately at about 15 kB before compression.
+
+The legacy gameplay and sound checks passed sequentially on desktop and emulated touch, including mute persistence, simulated recording and replay. The acoustics run passed positioning, camera orientation, attenuation and capture isolation. Testing on physical phones remains necessary.
+
 ## Hosted release
+
+### Original two-city baseline
 
 [Play the checked build](https://karka-roan.vercel.app/) · [Reproduce the deployment](DEPLOYMENT.md)
 
@@ -76,6 +99,6 @@ For a smaller **billable** smoke check with the voice runner active, use `pnpm t
 
 ## Still to verify
 
-- Follow the [walkthrough](DEMO_SCRIPT.md) in both cities with four spoken replies from a human. Check microphone permission, interruption, silence, natural alternatives, speaker echo, slow playback and a live Kili tip. Confirm a denied recording leaves the same step open with no grade. Check that edited transcripts count only toward text.
+- Follow the [walkthrough](DEMO_SCRIPT.md) in each city with four spoken replies from a human. Check microphone permission, interruption, silence, natural alternatives, speaker echo, slow playback and a live Kili tip. Confirm a denied recording leaves the same step open with no grade. Check that edited transcripts count only toward text.
 - Use physical Android Chrome and iOS Safari devices on HTTPS. Check recording while rotating, backgrounding and returning, sustained frame rate, thermal behavior and touch targets. Check other desktop browsers, keyboard-only navigation and a screen reader. Browser layout inspection is not a full accessibility audit.
 - Follow the [staging checklist](DEPLOYMENT.md#staging-checks-before-publication) for hosted routing, origins, secrets, firewall enforcement, quota behavior and public guest entry. Verify optional authentication, two-account isolation, upload, stale revisions and restore in a configured test project. The earlier Docker smoke test predates this UI update.

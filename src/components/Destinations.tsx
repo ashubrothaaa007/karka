@@ -1,3 +1,4 @@
+import { loadCourse } from '../data/loadCourse'
 import { useState, useEffect, useRef } from 'react'
 import { ArrowLeft, ArrowRight, Check, MapPin, Compass, ArrowRightLeft } from 'lucide-react'
 import { courses, destinations, type Course } from '../data/destinations'
@@ -8,12 +9,13 @@ import { Postcard } from './Postcard'
 import '../styles/destinations.css'
 
 function courseSummary(game: Game, course: Course) {
-  const { words, lessons, completed } = progressFor(game, course)
+  const { words, lessons, completed, phrases } = progressFor(game, course)
   const count = (value: number, label: string) => value + ' ' + label + (value === 1 ? '' : 's')
   return [
     count(Object.values(words).filter((word) => word.correct > 0).length, 'word'),
     count(lessons.length, 'unit'),
     count(completed.length, 'mission'),
+    ...(phrases?.length ? [count(phrases.length, 'phrase')] : []),
   ].join(' · ')
 }
 
@@ -28,6 +30,21 @@ type Choice = {
 export function DestinationPicker({ game, first = false, initial, choose, back }: Choice) {
   const [selected, select] = useState<Course | undefined>(initial)
   const title = useRef<HTMLHeadingElement>(null)
+  const [loading, setLoading] = useState<Course>()
+  const [failed, setFailed] = useState(false)
+  const start = async (id: Course) => {
+    if (loading) return
+    select(id)
+    setLoading(id)
+    setFailed(false)
+    try {
+      await loadCourse(id)
+      if (title.current) choose(id)
+    } catch {
+      setLoading(undefined)
+      setFailed(true)
+    }
+  }
   const current = destinations[game.course]
   useEffect(() => {
     title.current?.focus({ preventScroll: true })
@@ -41,7 +58,7 @@ export function DestinationPicker({ game, first = false, initial, choose, back }
         className="kd-sheet"
         onSubmit={(e) => {
           e.preventDefault()
-          if (selected) choose(selected)
+          if (selected) void start(selected)
         }}
       >
         <header className="kd-head">
@@ -77,9 +94,9 @@ export function DestinationPicker({ game, first = false, initial, choose, back }
           {courses.map((id) => {
             const d = destinations[id]
             return (
-              <label className="kd-option" key={id}>
+              <div className="kd-option" key={id}>
                 <input
-                  type="radio"
+                  type="radio" disabled={!!loading}
                   name="course"
                   value={id}
                   checked={id === selected}
@@ -101,17 +118,23 @@ export function DestinationPicker({ game, first = false, initial, choose, back }
                       <strong lang={id}>{d.native}</strong> <b>{d.name}</b>
                     </div>
                     <span>
-                      <MapPin size={16} /> {d.city}, {d.region}
+                      <MapPin size={15} /> {d.city} · {d.landmark}
                     </span>
-                    {first ? <p>{d.description}</p> : <p>{courseSummary(game, id)}</p>}
+                    <p>{d.description}</p>
+                    <small>{courseSummary(game, id)}</small>
                   </div>
                 </div>
-              </label>
+              <button type="button" className="kd-start" disabled={!!loading}
+                  aria-label={'Travel to ' + d.city} onClick={() => void start(id)}>
+                  {loading === id ? 'Loading…' : !first && (game.course === id || game.parked[id]) ? 'Continue' : 'Start'} <ArrowRight size={15}/>
+                </button>
+              </div>
             )
           })}
         </div>
         <footer>
-          <button type="submit" className="kp-submit" disabled={!selected}>
+          {failed && <p role="alert">Couldn’t load this city. Check your connection and try again.</p>}
+          <button type="submit" className="kp-submit" disabled={!selected || !!loading}>
             {first ? 'Continue' : selected === game.course ? 'Continue learning' : 'Switch destination'}{' '}
             <ArrowRight size={20} />
           </button>

@@ -15,6 +15,7 @@ import {
 } from '../src/services/game'
 import { courses, destinations } from '../src/data/destinations'
 import { missionsFor } from '../src/data/missions'
+import { parseAssessment, weights } from '../supabase/functions/tea/contract'
 
 function finishFirst(game: Game) {
   const m = missionsFor(game.course)[0]
@@ -36,9 +37,9 @@ function finishFirst(game: Game) {
   )
   return complete(g, 0)
 }
-test('two real courses with English as a bridge only', () => {
-  expect(courses).toEqual(['ta', 'ml'])
-  expect(courses.map((id) => destinations[id].locale)).toEqual(['ta-IN', 'ml-IN'])
+test('ten real courses with English as a bridge only', () => {
+  expect(courses).toEqual(['ta', 'ml', 'hi', 'te', 'kn', 'bn', 'mr', 'gu', 'pa', 'od'])
+  expect(courses.map((id) => destinations[id].locale)).toEqual(courses.map(id => id + '-IN'))
   expect(newGame().language).toBe('en')
   expect(switchCourse(newGame(), 'ta').language).toBe('en')
 })
@@ -123,4 +124,38 @@ test('foreign parked balances cannot overwrite a wallet, malformed course state 
   const tampered = JSON.parse(JSON.stringify(g))
   tampered.parked.ml.xp = 900
   expect(switchCourse(tampered, 'ml').xp).toBe(0)
+})
+
+test('legacy third-script coaching stays readable without entering a live tutor session', () => {
+  const scene = missionsFor('ta')[0]
+  const turn = scene.turns[3]
+  const assessment = parseAssessment({
+    ...scene.goodbye, intent: 'met', learnerMl: turn.reply.ml, learnerRoman: turn.reply.roman,
+    suggestion: turn.reply.ml, suggestionRoman: turn.reply.roman, suggestionEn: turn.reply.en,
+    meaningEn: turn.reply.en, missingEn: '', vocabularyEn: turn.tip,
+    explanationEn: 'A polite thank-you.',
+    parts: Object.keys(weights).map(name => ({ name, issue: 'none', reasonEn: 'Clear and natural.' })),
+  }, 'ta')
+  const original = finishFirst(switchCourse(newGame(), 'ta'))
+  const older = { ...assessment, explanationEn: 'Nandri means thanks, like धन्यवाद in Hindi.' }
+  const active = {
+    ...original,
+    history: [{ ...original.history[0], live: true, assessment: older, score: older.score, ratings: older.ratings }],
+  }
+  const parked = switchCourse(active, 'ml')
+  for (const save of [active, parked]) {
+    expect(validGame(save)).toBe(false)
+    const restored = upgradeGame(save)!
+    expect(validGame(restored)).toBe(true)
+    expect(restored).toMatchObject({ course: save.course, xp: save.xp, coins: save.coins })
+    const history = progressFor(restored, 'ta').history
+    expect(history[0].assessment).toBeUndefined()
+    expect(history[0].archivedAssessment).toEqual(older)
+    expect(history[0].score).toBe(100)
+    expect(progressFor(save, 'ta').history[0].assessment).toEqual(older)
+    expect(upgradeGame(JSON.parse(JSON.stringify(restored)))).toEqual(restored)
+  }
+  for (const invalid of [{ ...older, score: 12 }, { ...older, target: 'hi' }, { ...older, ml: 'നന്ദി' }]) {
+    expect(upgradeGame({ ...active, history: [{ ...active.history[0], assessment: invalid }] })).toBeNull()
+  }
 })

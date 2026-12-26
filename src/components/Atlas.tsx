@@ -3,9 +3,14 @@ import { soundFrame } from '../audio/cues'
 import { missionsFor } from '../data/missions'
 import { destinations } from '../data/destinations'
 import { unlocked, type Game } from '../services/game'
-import { bound, buildings, roads, spots, solids, type Point } from '../world/layout'
+import { bound, buildings, garden, lawns, roads, spots, solids, waterfront, type Point } from '../world/layout'
 import { advance, distance, pathTo } from '../world/motion'
 import type { WorldProps } from '../world/City'
+
+const roof = {
+  ta: '#cd5e50', ml: '#dc8b61', hi: '#ba5e43', te: '#ba8b5a', kn: '#40866d',
+  bn: '#c6734f', mr: '#638cab', gu: '#b56947', pa: '#b45068', od: '#c5683d',
+}
 
 export function mapDrawing(
   ctx: CanvasRenderingContext2D,
@@ -15,7 +20,9 @@ export function mapDrawing(
 ) {
   const { width: w, height: h } = ctx.canvas
   const missions = missionsFor(game.course)
-  const chennai = game.course === 'ta'
+  const c = game.course
+  const chennai = c === 'ta'
+  const river = waterfront(c)
   const full = mode === 'full',
     mini = mode === 'mini'
   const scale = full ? Math.min(w, h) / 74 : mini ? w / 47 : Math.min(w, h) / 26
@@ -39,12 +46,21 @@ export function mapDrawing(
       ctx.stroke()
     }
   }
-  rect(x, z, w / scale + 1, h / scale + 1, chennai ? '#398eb9' : '#56adbb')
-  rect(0, 0, 2 * bound + 1, 2 * bound + 1, chennai ? '#c5c181' : '#93bf82', 1.4)
+  rect(x, z, w / scale + 1, h / scale + 1, !river ? '#5d975c' : chennai || c === 'mr' ? '#398eb9' : '#56adbb')
+  rect(0, 0, 2 * bound + 1, 2 * bound + 1, chennai ? '#c5c181' : garden(c) ? '#b6ce93' : '#93bf82', 1.4)
   if (chennai) {
     rect(32.1, 0, 7.2, 68, '#77dfd5')
     rect(31.4, 0, 6.6, 68, '#ffe1a3')
   }
+  if (garden(c)) {
+    for (const l of lawns) {
+      rect(l.x + l.w / 2, l.z + l.d / 2, l.w, l.d, '#6eac52')
+      rect(l.x + l.w / 2, l.z + l.path + l.width / 2, l.w, l.width, '#f3dbaf')
+    }
+  }
+  if (c === 'mr') rect(42, 12, 16, 22, '#e4c38d', .7)
+  if (c === 'gu') rect(46, -11, 24, 2.7, '#ffe47a', .4)
+  if (c === 'bn') rect(48, -8, 4, 62, '#b4cfce', .4)
   for (const pass of [1, 0])
     for (const b of roads) {
       rect(b.x, b.z, b.w + pass * 2.3, b.d + pass * 2.3, pass ? '#f3dbaf' : '#52616a')
@@ -54,11 +70,12 @@ export function mapDrawing(
     for (let t = -bound; t < bound; t += 3.4)
       rect(len ? t : b.x, len ? b.z : t, len ? 1.5 : 0.135, len ? 0.135 : 1.5, '#b2baba')
   }
+  if (c === 'bn') for (const d of [-.74, .74]) rect(0, 22 + d, 60, .13, '#e2ebe8')
   for (const b of solids) {
     if (buildings.includes(b)) {
       rect(b.x + 0.35, b.z + 0.5, b.w, b.d, '#356b58', 0.46)
       rect(b.x, b.z, b.w, b.d, chennai ? '#ffc78a' : '#f9e4bf', 0.46)
-      if (!mini) rect(b.x, b.z, b.w - 0.7, b.d - 0.7, chennai ? '#cd5e50' : '#dc8b61', 0.29)
+      rect(b.x, b.z, b.w - 0.7, b.d - 0.7, roof[c], 0.29)
     } else if (b.w < 1 && b.h > 4.5) dot(b, '#438361', 0.89, '#6b9b59')
     else if (!mini) rect(b.x, b.z, b.w, b.d, b.h < 0.8 ? '#56995c' : '#ad7844', 0.1)
   }
@@ -141,8 +158,8 @@ export function FlatCity({ game, player, input, active, sample }: WorldProps) {
       if (active) soundFrame(game.course, player, now / 1000, [])
       last = now
       if (now >= drawAt) {
-        ctx.canvas.width = window.innerWidth
-        ctx.canvas.height = window.innerHeight
+        if (ctx.canvas.width !== window.innerWidth) ctx.canvas.width = window.innerWidth
+        if (ctx.canvas.height !== window.innerHeight) ctx.canvas.height = window.innerHeight
         mapDrawing(ctx, game, player, 'city')
         drawAt = now + 50
         sample()

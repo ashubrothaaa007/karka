@@ -341,42 +341,45 @@ function History({ game, update }: Pick<StudyProps, 'game' | 'update'>) {
       {game.history
         .slice(-count)
         .reverse()
-        .map((entry, i) => (
-          <details className="ks-history" key={entry.time + '-' + i}>
-            <summary>
-              <span>
-                {missions[entry.mission]?.title ?? 'Practice'}
-                <small>{new Date(entry.time).toLocaleString()}</small>
-              </span>
-              <span>
-                {entry.reply}
-                <small>
-                  {entry.source === 'practice' ? 'Practice' : 'Conversation'} ·{' '}
-                  {entry.live
-                    ? entry.spoken
-                      ? 'Voice'
-                      : entry.transcript
-                        ? 'Edited transcript'
-                        : 'Typed'
-                    : 'Offline practice'}
-                </small>
-              </span>
-              <b>{entry.score !== undefined ? entry.score + '/100' : entry.passed ? 'Met' : 'Retry'}</b>
-              <ChevronDown size={16} />
-            </summary>
-            <p lang={game.course}>{entry.prompt}</p>
-            <p className="ks-note">{entry.feedback}</p>
-            {entry.assessment && (
-              <>
-                <p lang={game.course}>{entry.assessment.suggestion}</p>
-                <i>{entry.assessment.suggestionRoman}</i>
-                <p className="ks-note" lang={game.language}>
-                  {game.language === 'ta' ? entry.assessment.suggestionTa : entry.assessment.suggestionEn}
-                </p>
-              </>
-            )}
-          </details>
-        ))}
+        .map((entry, i) => {
+          const assessment = entry.assessment ?? entry.archivedAssessment
+          return (
+            <details className="ks-history" key={entry.time + '-' + i}>
+              <summary>
+                <span>
+                  {missions[entry.mission]?.title ?? 'Practice'}
+                  <small>{new Date(entry.time).toLocaleString()}</small>
+                </span>
+                <span>
+                  {entry.reply}
+                  <small>
+                    {entry.source === 'practice' ? 'Practice' : 'Conversation'} ·{' '}
+                    {entry.live
+                      ? entry.spoken
+                        ? 'Voice'
+                        : entry.transcript
+                          ? 'Edited transcript'
+                          : 'Typed'
+                      : 'Offline practice'}
+                  </small>
+                </span>
+                <b>{entry.score !== undefined ? entry.score + '/100' : entry.passed ? 'Met' : 'Retry'}</b>
+                <ChevronDown size={16} />
+              </summary>
+              <p lang={game.course}>{entry.prompt}</p>
+              <p className="ks-note">{entry.feedback}</p>
+              {assessment && (
+                <>
+                  <p lang={game.course}>{assessment.suggestion}</p>
+                  <i>{assessment.suggestionRoman}</i>
+                  <p className="ks-note" lang={game.language}>
+                    {game.language === 'ta' ? assessment.suggestionTa : assessment.suggestionEn}
+                  </p>
+                </>
+              )}
+            </details>
+          )
+        })}
       {count < game.history.length && (
         <button className="ks-link" onClick={() => setCount((n) => n + 10)}>
           Show older replies <ChevronRight size={14} />
@@ -492,7 +495,7 @@ export function Progress({
         <div className="ks-duo">
           <section className="ks-panel">
             <div className="ks-between">
-              <h3>Today’s goals · Both cities</h3>
+              <h3>Today’s goals · All destinations</h3>
               <strong className="ks-accent">
                 {goals.filter((g) => g.count >= g.target).length} / {goals.length}
               </strong>

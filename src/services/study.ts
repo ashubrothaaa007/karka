@@ -63,22 +63,25 @@ export function bestStreak(game: Game) {
 
 export function achievements(game: Game) {
   const missions = missionsFor(game.course)
-  const vocabulary = vocabularyFor(game.course)
+  const records = [game, ...Object.values(game.parked)]
+  const cleared = [game.course, ...Object.keys(game.parked) as Course[]].find(id =>
+    (id === game.course ? game : game.parked[id]!).completed.filter(i => i < storyCount).length === storyCount)
+  const history = records.flatMap(r => r.history)
   return [
-    { label: 'First exchange', earned: game.history.some((h) => h.passed) || game.completed.length > 0 },
-    { label: 'First mission', earned: game.completed.length > 0 },
+    { label: 'First exchange', earned: history.some(h => h.passed) || records.some(r => r.completed.length > 0) },
+    { label: 'First mission', earned: records.some(r => r.completed.length > 0) },
     { label: 'Week streak', earned: bestStreak(game) >= 7 },
     {
       label: '10 voice replies',
-      earned: game.history.filter((h) => h.spoken && hasUtterance(h.reply)).length >= 10,
+      earned: history.filter((h) => h.spoken && hasUtterance(h.reply)).length >= 10,
     },
-    { label: 'All locations', earned: game.discovered.length === missions.length },
+    { label: 'All locations', earned: records.some(r => r.discovered.length === missions.length) },
     {
-      label: destinations[game.course].city + ' stories',
-      earned: game.completed.filter((i) => i < storyCount).length === storyCount,
+      label: destinations[cleared ?? game.course].city + ' stories',
+      earned: !!cleared,
     },
-    { label: 'First chest', earned: game.lessons.length > 0 },
-    { label: 'Word expert', earned: vocabulary.every((w) => game.words[w.id]?.mastered) },
+    { label: 'First chest', earned: records.some(r => r.lessons.length > 0) },
+    { label: 'Word expert', earned: records.some(r => Object.values(r.words).filter(w => w.mastered).length >= 40) },
   ]
 }
 

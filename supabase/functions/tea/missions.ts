@@ -1,3 +1,4 @@
+import type { Course } from './languages.ts'
 import { tamilMissions } from './tamilMissions.ts'
 
 // The Edge Runtime mounts only this folder. Keeping the scenarios here gives
@@ -272,8 +273,13 @@ export const missions: Mission[] = [
 ]
 
 // Keep "missions" for legacy Kochi clients and saved lesson indices.
-const courses = { ml: missions, ta: tamilMissions }
+const courses: Partial<Record<Course, Mission[]>> = { ml: missions, ta: tamilMissions }
 
-export function missionsFor(course: keyof typeof courses): Mission[] {
-  return courses[course]
+export function registerMissions(course: Course, scenes: Mission[]) {
+  courses[course] = scenes
+}
+export function missionsFor(course: Course): Mission[] {
+  const found = courses[course]
+  if (!found) throw Error('Destination must be loaded before use')
+  return found
 }

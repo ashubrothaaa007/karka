@@ -21,6 +21,9 @@
 !/supabase/functions/tea/contract.ts
 !/supabase/functions/tea/missions.ts
 !/supabase/functions/tea/tamilMissions.ts
+!supabase/functions/tea/languages.ts
+!supabase/functions/tea/packs
+!supabase/functions/tea/packs/*.ts
 **/.env*
 **/*.pdf
 **/*.pem

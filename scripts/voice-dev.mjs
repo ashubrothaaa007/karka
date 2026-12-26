@@ -44,7 +44,7 @@ for (let n = 0; ; n++) {
   await delay(500)
 }
 
-// Forward only the body, media type and validated course for binary WAV uploads.
+// Only forward required media headers to the local Edge validator.
 const { createServer } = await import('vite')
 const server = await createServer({
   cacheDir: 'node_modules/.vite-voice-' + port,
@@ -61,15 +61,22 @@ const server = await createServer({
         const controller = new AbortController()
         res.once('close', () => controller.abort())
         try {
-          const type = req.headers['content-type'] ?? ''
+          const type = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase()
+          const upload = ['image/jpeg', 'image/png', 'application/pdf'].includes(type)
+          if (req.headers['content-encoding'] || (!upload && !['audio/wav', 'application/json'].includes(type))) {
+            res.writeHead(415, { 'Content-Type': 'application/json' }).end('{"error":"invalid_input"}')
+            return
+          }
           const forward = { ...headers, 'Content-Type': type }
-          if (type.split(';')[0] === 'audio/wav') {
-            const target = req.headers['x-karka-target'] ?? 'ml'
-            if (target !== 'ml' && target !== 'ta') {
+          if (upload || type === 'audio/wav') {
+            const target = req.headers['x-karka-target'] ?? (upload ? '' : 'ml')
+            if (!['ml', 'ta', 'hi', 'te', 'kn', 'bn', 'mr', 'gu', 'pa', 'od'].includes(target)
+              || (upload && req.headers['x-karka-consent'] !== 'yes')) {
               res.writeHead(400, { 'Content-Type': 'application/json' }).end('{"error":"invalid_input"}')
               return
             }
             forward['x-karka-target'] = target
+            if (upload) forward['x-karka-consent'] = 'yes'
           }
           const result = await fetch(endpoint, {
             method: 'POST', headers: forward,

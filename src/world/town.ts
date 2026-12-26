@@ -9,7 +9,7 @@ import { routes } from './traffic'
 import { auto, furniture, lamp, palm, roadPaint } from './streets'
 import { Maker, makeSigns, paint, pi } from './townArt'
 
-// Both cities share walkable lots and street physics. Only load the selected
+// The cities share walkable lots and street physics. Only load the selected
 // architecture, waterfront and sign art, and only bake one city's meshes.
 export type District = {
   course: Course
@@ -17,13 +17,29 @@ export type District = {
   landmarks(a: Maker): void
   building(a: Maker, rect: Rect, yaw: number, tint: number, sign?: number): void
   coast(a: Maker): void
-  boats(a: Maker): void
+  boats?(a: Maker): void
+  style?: {
+    walls: string[]
+    sky: [string, string]
+    pavement: string[]
+    tree(low: boolean): BufferGeometry
+    vehicle(a: Maker): void
+    paint: [string, string]
+  }
   decorateGround?(ctx: CanvasRenderingContext2D): void
 }
 const cache: Partial<Record<Course, Promise<District>>> = {}
 const loaders: Record<Course, () => Promise<District>> = {
   ml: () => import('./landmarks'),
   ta: () => import('./chennai'),
+  hi: () => import('./regions/delhi').then(m => m.default),
+  te: () => import('./regions/hyderabad').then(m => m.default),
+  kn: () => import('./regions/bengaluru').then(m => m.default),
+  bn: () => import('./regions/kolkata').then(m => m.default),
+  mr: () => import('./regions/mumbai').then(m => m.default),
+  gu: () => import('./regions/ahmedabad').then(m => m.default),
+  pa: () => import('./regions/amritsar').then(m => m.default),
+  od: () => import('./regions/bhubaneswar').then(m => m.default),
 }
 export function loadDistrict(course: Course) {
   return cache[course] ??= loaders[course]()
@@ -45,8 +61,8 @@ function paving(low: boolean, district: District) {
     ctx.fillRect(-56, -56, 112, 112)
     ctx.fillStyle = chennai ? '#b47170' : '#be8d6d'
     ctx.fillRect(-34, -34, 68.4, 68)
-    const colors = chennai ? ['#efa994', '#ffd2a6', '#f6b292', '#ffc596', '#fbb799']
-      : ['#edc189', '#ecc391', '#efc992', '#f4cc94', '#eac392']
+    const colors = district.style?.pavement ?? (chennai ? ['#efa994', '#ffd2a6', '#f6b292', '#ffc596', '#fbb799']
+      : ['#edc189', '#ecc391', '#efc992', '#f4cc94', '#eac392'])
     for (let i = -50; i <= 50; i++) {
       for (let j = -50; j < 50; j++) {
         ctx.fillStyle = colors[Math.floor(rand() * colors.length)]
@@ -81,8 +97,8 @@ function paving(low: boolean, district: District) {
 
 function skyline(a: Maker, district: District) {
   const chennai = district.course === 'ta'
-  const colors = chennai ? ['#ee8355', '#fad966', '#47a4ba', '#f2a7aa', '#f8d4b7']
-    : ['#ffae84', '#f6e6a5', '#78c6bc', '#e3bd99', '#e7f2ee']
+  const colors = district.style?.walls ?? (chennai ? ['#ee8355', '#fad966', '#47a4ba', '#f2a7aa', '#f8d4b7']
+    : ['#ffae84', '#f6e6a5', '#78c6bc', '#e3bd99', '#e7f2ee'])
   for (const [x, z, yaw] of [[0, -46, 0], [0, 46, pi], [-46, 0, pi / 2]]) {
     a.group([x, -.4, z], yaw, () => {
       for (let i = -5; i < 5; i++) {
@@ -103,14 +119,15 @@ function skyline(a: Maker, district: District) {
   district.coast(a)
 }
 
-function sky(chennai: boolean) {
+function sky(chennai: boolean, style?: District['style']) {
   const geometry = new SphereGeometry(108, 32, 24)
   const pos = geometry.getAttribute('position')
   const colors = new Float32Array(pos.count * 3)
-  const blue = new Color(chennai ? '#518eee' : '#43acfa')
+  const blue = new Color(style?.sky[0] ?? (chennai ? '#518eee' : '#43acfa'))
+  const horizon = new Color(style?.sky[1] ?? (chennai ? '#ffdfbe' : '#fff6d8'))
   for (let i = 0; i < pos.count; i++) {
     const t = Math.max(0, Math.min(1, pos.getY(i) / 41))
-    new Color(chennai ? '#ffdfbe' : '#fff6d8').lerp(blue, t ** .66).toArray(colors, i * 3)
+    horizon.clone().lerp(blue, t ** .66).toArray(colors, i * 3)
   }
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3))
   return new Mesh(geometry, new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false, toneMapped: false }))
@@ -131,11 +148,13 @@ function steamAndClouds() {
   return [a.bake(), vapor.bake()]
 }
 
-function rickshaws(root: Group, material: MeshLambertMaterial, chennai: boolean) {
+function vehicles(root: Group, material: MeshLambertMaterial, district: District) {
+  const chennai = district.course === 'ta'
   const traffic = routes()
   trafficSolids.push(...traffic.bodies)
   const maker = new Maker()
-  auto(maker, chennai ? '#ffb300' : '#ffbf13', chennai)
+  if (district.style) district.style.vehicle(maker)
+  else auto(maker, chennai ? '#ffb300' : '#ffbf13', chennai)
   const geo = maker.bake()
   const cars = traffic.bodies.map(() => {
     const mesh = new Mesh(geo, material)
@@ -158,7 +177,8 @@ export function createTown(scene: Scene, low: boolean, district: District) {
   const root = new Group()
   const originalFog = scene.fog
   const originalBackground = scene.background
-  scene.fog = chennai ? new Fog('#ffead7', 23, 84) : new Fog('#cae9ed', 20, 73)
+  scene.fog = district.style ? new Fog(district.style.sky[1], 22, 79)
+    : chennai ? new Fog('#ffead7', 23, 84) : new Fog('#cae9ed', 20, 73)
   scene.background = new Color('#72c6f4')
   const sun = new DirectionalLight('#ffedc8', 2.72)
   sun.castShadow = true
@@ -183,12 +203,12 @@ export function createTown(scene: Scene, low: boolean, district: District) {
     return mesh
   }
   scenery(district.landmarks)
-  scenery(a => furniture(a, low, chennai))
-  scenery(a => roadPaint(a, chennai), false)
+  scenery(a => furniture(a, low, chennai, district.style?.paint))
+  scenery(a => roadPaint(a, chennai, district.style?.paint), false)
   scenery(a => skyline(a, district), false)
-  const ferries = scenery(district.boats, false)
+  const ferries = district.boats && scenery(district.boats, false)
   const houses = lots.map(lot => scenery(a => district.building(a, lot.rect, lot.yaw, lot.tint, lot.sign)))
-  const labels = makeSigns(low, district.labels, chennai)
+  const labels = makeSigns(low, district.labels, district.course)
   root.add(new Mesh(signs.bake(), new MeshBasicMaterial({ map: labels, toneMapped: false })))
 
   function line(geo: BufferGeometry, poses: number[][], place: (o: Object3D, pose: number[]) => void) {
@@ -203,7 +223,7 @@ export function createTown(scene: Scene, low: boolean, district: District) {
     instance.computeBoundingSphere()
     root.add(instance)
   }
-  line(palm(low), palms, (o, [x, z, h]) => {
+  line(district.style?.tree(low) ?? palm(low), palms, (o, [x, z, h]) => {
     o.position.set(x, 0, z)
     o.scale.setScalar(h / 7)
     o.rotation.y = x + 2.31 * z
@@ -217,14 +237,14 @@ export function createTown(scene: Scene, low: boolean, district: District) {
   const pavement = new Mesh(new PlaneGeometry(groundSize, groundSize), new MeshLambertMaterial({ map: ground }))
   pavement.rotation.x = -pi / 2
   pavement.receiveShadow = true
-  const dome = sky(chennai)
+  const dome = sky(chennai, district.style)
   const [skyPuffs, vapor] = steamAndClouds()
   const clouds = new Mesh(skyPuffs, new MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false }))
   const steam = new InstancedMesh(vapor, new MeshBasicMaterial({ transparent: true, opacity: .53, depthWrite: false }), 4)
   const puff = new Object3D()
   steam.frustumCulled = false
   root.add(pavement, dome, clouds, steam)
-  const traffic = rickshaws(root, material, chennai)
+  const traffic = vehicles(root, material, district)
   scene.add(root)
   let lastTime = 0
   return {
@@ -234,8 +254,10 @@ export function createTown(scene: Scene, low: boolean, district: District) {
       traffic(dt, player)
       clouds.rotation.y = time * .007
       dome.position.set(player.x, 0, player.z)
-      ferries.position.y = Math.sin(time * 1.76) * .112
-      ferries.position.z = Math.sin(time * .35) * .7
+      if (ferries) {
+        ferries.position.y = Math.sin(time * 1.76) * .112
+        ferries.position.z = Math.sin(time * .35) * .7
+      }
       for (let j = 0; j < 4; j++) {
         const t = (j / 4 + time * .76) % 1
         puff.position.set(tea.x + 2.54 + .11 * Math.sin(t * 8), 2.38 + t * .66, tea.z + 3.28)

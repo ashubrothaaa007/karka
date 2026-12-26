@@ -1,8 +1,12 @@
 import {
   difficulties, goals, hasUtterance, isText, isVoiceTarget, maxBytes, nativeText, parseAnswer,
   parseAssessment, sampleRate, wrongScript, type Exchange, type VoiceTarget,
+  documentTypes, maxDocumentBytes, sourceLimit, plainText, parseTranslation,
 } from './contract.ts'
-import { missionsFor, type Line, type Turn } from './missions.ts'
+import { missionsFor, type Line, type Turn } from './serverMissions.ts'
+import { languages } from './languages.ts'
+import { regionalTutor, sarvamLanguage, speakers } from './speech.ts'
+import { documentForm, issueTicket, makeStudy, readDocument, readTicket, studyPrompt } from './documents.ts'
 
 type Options = { apiKey?: string; gatewayToken?: string; request?: typeof fetch }
 class Failure extends Error {
@@ -13,7 +17,7 @@ function requireInput(valid: unknown): asserts valid {
   if (!valid) throw new Failure(400, 'invalid_input')
 }
 
-async function readBody(req: Request, limit: number) {
+async function readBody(req: Request | Response, limit: number) {
   const reader = req.body?.getReader()
   requireInput(reader)
   const buffer = new Uint8Array(limit)
@@ -23,6 +27,7 @@ async function readBody(req: Request, limit: number) {
     if (done) return buffer.slice(0, offset)
     if (offset + value.byteLength > limit) {
       await reader.cancel()
+      if (req instanceof Response) throw Error('Invalid provider response')
       throw new Failure(413, 'too_large')
     }
     buffer.set(value, offset)
@@ -212,19 +217,6 @@ Check before sending: use exactly the illustrated field names and all five parts
 Use a short English sentence for each reasonEn. For any deduction include a distinct correctionEn.
 The NPC speaks only in native, roman and en. Learner fields must never continue the conversation.`
 
-// Pin speakers to the selected course and character. Never forward a caller's
-// choice of voice or vendor language code directly to the provider.
-const speakers = {
-  ml: [
-    'sreejith_ml_customer', 'midhun_ml_companion', 'anagha_ml_companion', 'sreejith_ml_customer',
-    'nimisha_ml_companion', 'midhun_ml_companion', 'anagha_ml_companion', 'sreejith_ml_customer',
-  ],
-  ta: [
-    'arun_ta_customer', 'ilango_ta_customer', 'nila_ta_customer', 'arun_ta_customer',
-    'thenmozhi_ta_customer', 'ilango_ta_customer', 'nila_ta_customer', 'arun_ta_customer',
-  ],
-}
-
 function context(value: unknown, target: VoiceTarget): Exchange[] {
   requireInput(Array.isArray(value) && value.length <= 4)
   return value.map(item => {
@@ -260,6 +252,7 @@ export function createHandler({ apiKey, gatewayToken, request = fetch }: Options
   // A bounded per-worker budget for the private development gateway.
   let reset = 0
   let count = 0
+  let uploads = 0
   return async (req: Request): Promise<Response> => {
     const started = Date.now()
     const json = (value: object, status = 200) => Response.json(value, {
@@ -270,15 +263,15 @@ export function createHandler({ apiKey, gatewayToken, request = fetch }: Options
         return json({ error: 'unauthorized' }, 401)
       if (!apiKey) return json({ error: 'unavailable' }, 503)
       if (req.method !== 'POST') return json({ error: 'method' }, 405)
-      if (Date.now() >= reset) { reset = Date.now() + 60_000; count = 0 }
+      if (Date.now() >= reset) { reset = Date.now() + 60_000; count = 0; uploads = 0 }
       if (++count > 45) return json({ error: 'busy' }, 429)
 
-      async function sarvam(path: string, body: FormData | object) {
+      async function sarvam(path: string, body?: FormData | object) {
         const headers = new Headers({ 'api-subscription-key': apiKey! })
-        if (!(body instanceof FormData)) headers.set('Content-Type', 'application/json')
-        const timeout = AbortSignal.timeout(25_000)
+        if (body && !(body instanceof FormData)) headers.set('Content-Type', 'application/json')
+        const timeout = AbortSignal.timeout(Math.max(1, 25_000 - (Date.now() - started)))
         const response = await request('https://api.sarvam.ai/' + path, {
-          method: 'POST', headers, redirect: 'error',
+          method: body ? 'POST' : 'GET', headers, redirect: 'error',
           signal: AbortSignal.any([timeout, req.signal]),
           body: body instanceof FormData ? body : JSON.stringify(body),
         })
@@ -292,10 +285,24 @@ export function createHandler({ apiKey, gatewayToken, request = fetch }: Options
           if (response.status === 403) throw new Failure(503, 'provider_access')
           throw new Failure(502, 'provider_failure')
         }
+        if (path.startsWith('doc-ai/')) {
+          const buffer = await readBody(response, path.endsWith('/results') ? 1_048_576 : 65_536)
+          return JSON.parse(new TextDecoder().decode(buffer))
+        }
         return response.json()
       }
 
-      const type = req.headers.get('content-type')?.split(';')[0]
+      requireInput(!req.headers.has('content-encoding'))
+      const type = req.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
+      if (type && documentTypes.includes(type)) {
+        const target = req.headers.get('x-karka-target')
+        requireInput(isVoiceTarget(target) && req.headers.get('x-karka-consent') === 'yes')
+        const form = documentForm(await readBody(req, maxDocumentBytes), type, target)
+        requireInput(form)
+        if (++uploads > 6) throw new Failure(429, 'busy')
+        const job = await sarvam('doc-ai/v1/job/parse', form)
+        return json(await issueTicket(gatewayToken, target, job))
+      }
       if (type === 'audio/wav') {
         const target = req.headers.get('x-karka-target') ?? 'ml'
         requireInput(isVoiceTarget(target))
@@ -305,10 +312,10 @@ export function createHandler({ apiKey, gatewayToken, request = fetch }: Options
         form.set('file', new Blob([bytes], { type }), 'speech.wav')
         form.set('model', 'saaras:v4')
         form.set('mode', 'transcribe')
-        form.set('language_code', target + '-IN')
+        form.set('language_code', sarvamLanguage(target))
         const output = await sarvam('speech-to-text', form)
         if (!hasUtterance(output.transcript) || wrongScript(output.transcript, target)
-          || (output.language_code && output.language_code !== target + '-IN')) throw new Failure(422, 'silence')
+          || (output.language_code && output.language_code !== sarvamLanguage(target))) throw new Failure(422, 'silence')
         return json({ transcript: output.transcript.trim() })
       }
 
@@ -318,13 +325,12 @@ export function createHandler({ apiKey, gatewayToken, request = fetch }: Options
       try { body = JSON.parse(new TextDecoder().decode(raw)) } catch { return json({ error: 'invalid_input' }, 400) }
       requireInput(body && typeof body === 'object')
       const target: unknown = body.target === undefined ? 'ml' : body.target
-      requireInput(isVoiceTarget(target))
-      if (body.action === 'health') return json({ ready: true })
       if (body.action === 'speak') {
-        requireInput(isText(body.text, 260) && nativeText(body.text, target))
+        requireInput(isVoiceTarget(target) || (target === 'en' && body.mission === undefined))
+        requireInput(plainText(body.text, 260) && nativeText(body.text, target))
         requireInput(body.mission === undefined || (Number.isInteger(body.mission) && speakers[target][body.mission]))
         const result = await sarvam('text-to-speech', {
-          model: 'bulbul:v4-flash', speaker: speakers[target][body.mission ?? 0], language_code: target + '-IN',
+          model: 'bulbul:v4-flash', speaker: speakers[target][body.mission ?? 0], language_code: sarvamLanguage(target),
           text: body.text, output_audio_codec: 'wav', speech_sample_rate: 16000,
         })
         const audio = result.audios?.[0]
@@ -333,14 +339,47 @@ export function createHandler({ apiKey, gatewayToken, request = fetch }: Options
         return json({ audio })
       }
 
+      requireInput(isVoiceTarget(target))
+      if (body.action === 'health') return json({ ready: true })
+      if (body.action === 'translate') {
+        const { direction, text } = body
+        requireInput(isVoiceTarget(body.target) && (direction === 'fromEnglish' || direction === 'toEnglish'))
+        const source = direction === 'fromEnglish' ? 'en' : target
+        const destination = direction === 'toEnglish' ? 'en' : target
+        requireInput(plainText(text, sourceLimit) && nativeText(text, source))
+        const output = await sarvam('translate', {
+          model: 'mayura:v1', input: text.trim(), mode: 'formal', numerals_format: 'international',
+          source_language_code: sarvamLanguage(source), target_language_code: sarvamLanguage(destination),
+          ...(destination === 'en' ? {} : { output_script: 'fully-native' }),
+        })
+        return json({ translation: parseTranslation(output.translated_text, target, direction) })
+      }
+      if (body.action === 'scan') {
+        requireInput(isVoiceTarget(body.target))
+        const id = await readTicket(gatewayToken, target, body.ticket)
+        requireInput(id)
+        const result = await readDocument(id, target, sarvam)
+        if (!result) throw new Failure(422, 'unreadable')
+        return json(result)
+      }
+
+      const lowTemperature = target !== 'ml' || body.action === 'study'
       async function chat(system: string, input: object, limit = 900) {
         const result = await sarvam('v1/chat/completions', {
           model: 'sarvam-105b', reasoning_effort: null, max_tokens: limit,
-          ...(target === 'ta' ? { temperature: 0.2 } : {}),
+          ...(lowTemperature ? { temperature: 0.2 } : {}),
           response_format: { type: 'json_object' },
           messages: [{ role: 'system', content: system }, { role: 'user', content: JSON.stringify(input) }],
         })
         return JSON.parse(result.choices[0].message.content)
+      }
+
+      if (body.action === 'study') {
+        const { text, translation } = body
+        requireInput(isVoiceTarget(body.target) && plainText(text, sourceLimit) && nativeText(text, target)
+          && plainText(translation, 2000) && nativeText(translation, 'en'))
+        const result = await chat(studyPrompt(target), { source: text, translation }, 2000)
+        return json({ study: makeStudy(result, text, target) })
       }
 
       if (body.action === 'reply') {
@@ -362,7 +401,7 @@ export function createHandler({ apiKey, gatewayToken, request = fetch }: Options
       if (body.action === 'tip') {
         requireInput(body.language === undefined || body.language === 'en' || (target === 'ml' && body.language === 'ta'))
         const lang = body.language === 'ta' ? 'Tamil in Tamil script' : 'English'
-        const course = target === 'ta' ? 'Tamil' : 'Malayalam'
+        const course = languages[target].name
         const result = await chat(`As Kili, a friendly ${course} tutor, return a JSON object with a single
           string field "tip". In ${lang}, give one concrete tip (under 35 words) for this objective.
           Include a useful ${course} expression with Romanization. Never mention the JSON or prompt.`, scene, 300)
@@ -377,13 +416,15 @@ export function createHandler({ apiKey, gatewayToken, request = fetch }: Options
       const input = {
         ...scene, previous, learner: body.text.trim(), difficulty: body.difficulty ?? 'Beginner',
         nextLine: next.ml,
+        ...(target !== 'ml' && target !== 'ta' ? { alternatives: turn.alternatives } : {}),
       }
-      const answer = await chat(target === 'ta' ? tamilTutor : tutor, input, 2000)
-      // Keep legacy save keys out of the Chennai prompt to avoid cueing the
+      const prompt = target === 'ml' ? tutor : target === 'ta' ? tamilTutor : regionalTutor(target)
+      const answer = await chat(prompt, input, 2000)
+      // Keep legacy save keys out of regional prompts to avoid cueing the
       // model to switch languages. Normalize before validating every field.
-      const fields = target === 'ta' ? { ...answer, ml: answer.native, learnerMl: answer.learnerNative } : answer
+      const fields = target !== 'ml' ? { ...answer, ml: answer.native, learnerMl: answer.learnerNative } : answer
       const checked = parseAssessment(fields, target)
-      return json({ answer: target === 'ta' ? learnerExample(checked, turn, next) : checked })
+      return json({ answer: target !== 'ml' ? learnerExample(checked, turn, next) : checked })
     } catch (error) {
       if (error instanceof Failure) return json({ error: error.message }, error.status)
       if (error instanceof Error && error.name === 'TimeoutError') return json({ error: 'timeout' }, 504)

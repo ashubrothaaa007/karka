@@ -82,13 +82,18 @@ const chennai = tamilVocabulary.map(([title, phrase, words], mission) =>
   unit(mission, title, phrase, words.map(([ta, roman, en, turn, speaker]) =>
     [ta, roman, en, ta, turn, speaker]), 'ta'))
 
-const lessons = { ml: units, ta: chennai }
-const words = { ml: vocabulary, ta: chennai.flatMap(u => u.words) }
+const lessons: Partial<Record<Course, typeof units>> = { ml: units, ta: chennai }
+const words: Partial<Record<Course, Vocab[]>> = { ml: vocabulary, ta: chennai.flatMap(u => u.words) }
+
+export function registerLessons(course: Course, data: typeof units) {
+  lessons[course] = data
+  words[course] = data.flatMap(u => u.words)
+}
 
 export function unitsFor(course: Course) {
-  return lessons[course]
+  return lessons[course]!
 }
 
 export function vocabularyFor(course: Course) {
-  return words[course]
+  return words[course]!
 }
