@@ -1,19 +1,22 @@
-# Explicit build inputs for a future CLI upload. No local files, secrets, screenshots or server code for Supabase.
+# Explicit build inputs for the CLI upload. No local files, secrets, screenshots or server code for Supabase.
 /*
-!/api/
+!/api
+!/api/tea.ts
 !/index.html
 !/package.json
 !/pnpm-lock.yaml
-!/public/
-!/src/
+!/public
+!/public/**
+!/src
+!/src/**
 !/tsconfig.json
 !/vercel.json
 !/vite.config.ts
-!/supabase/
+!/supabase
 /supabase/*
-!/supabase/functions/
+!/supabase/functions
 /supabase/functions/*
-!/supabase/functions/tea/
+!/supabase/functions/tea
 /supabase/functions/tea/*
 !/supabase/functions/tea/contract.ts
 !/supabase/functions/tea/missions.ts
