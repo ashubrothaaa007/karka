@@ -11,7 +11,7 @@ const results = 'test-results/tools'
 const tamil = 'அண்ணா, ஒரு டீ கொடுங்க.'
 const meaning = 'Please give me a tea.'
 const menu = 'ఇడ్లీ ₹80\nదోసె ₹60\nటీ ₹20'
-const partial = menu.replace('₹20', '₹29')
+const partial = 'ఇడ్లీ ₹80\n₹60\n₹20'
 const translation = 'Idli ₹80\nDosa ₹60\nTea ₹20'
 const words = [
   { native: 'ఇడ్లీ', roman: 'idlee', en: 'idli' },
@@ -264,7 +264,8 @@ async function exercise(browser, origin, mobile) {
     const invalid = tools.getByRole('alert').filter({ hasText: /Choose a PNG/ })
     await invalid.waitFor()
     assert.equal(calls.upload, 0)
-    await file.setInputFiles({ name: 'sample.png', mimeType: 'image/png', buffer: fixture })
+    if (mobile) await click('Try sample menu')
+    else await file.setInputFiles({ name: 'sample.png', mimeType: 'image/png', buffer: fixture })
     await preview.waitFor()
     await invalid.waitFor({ state: 'detached' })
     await tools.getByText(/Sarvam retains document jobs for 8 days/).waitFor()
@@ -287,7 +288,13 @@ async function exercise(browser, origin, mobile) {
     assert.equal(await extracted.inputValue(), partial)
     assert.equal(calls.translate, 2, 'Unconfirmed OCR must not be translated')
     assert.equal(calls.study, 0)
-    await extracted.fill(menu)
+    assert(await button('Translate & learn').isDisabled())
+    if (mobile) await click('Use printed sample text')
+    else {
+      assert.equal(await button('Use printed sample text').count(),0)
+      await extracted.fill(menu)
+    }
+    assert.equal(await extracted.inputValue(),menu)
     await fit(tools)
     await snap('review')
     await click('Translate & learn')

@@ -80,6 +80,11 @@ export async function readPage(file:Blob, target:Course, signal:AbortSignal, rem
   throw Error('The scan is taking longer than usual. Check again soon.')
 }
 
+const menuPrices = ['₹80', '₹60', '₹20']
+export function printedMenu(target: Course) {
+  return destinations[target].menu.map((name,i) => name + ' ' + menuPrices[i]).join('\n')
+}
+
 export async function menuSample(target: Course) {
   const d = destinations[target]
   const font = '700 60px "' + d.font + '"'
@@ -100,7 +105,7 @@ export async function menuSample(target: Course) {
     ctx.textAlign = 'left'
     ctx.fillText(item, 86, y, 600)
     ctx.textAlign = 'right'
-    ctx.fillText('₹' + [80,60,20][i], 960, y)
+    ctx.fillText(menuPrices[i], Math.min(960, 286 + ctx.measureText(item).width), y)
     if (i < 2) {
       ctx.fillStyle = '#cae1d8'
       ctx.fillRect(86,y+49,874,3)

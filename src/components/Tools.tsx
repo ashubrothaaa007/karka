@@ -3,7 +3,7 @@ import { ArrowRightLeft, Bookmark, Camera, Check, Copy, FileText, ImagePlus, Rot
 import { cancelVoice } from '../audio/focus'
 import { courses, destinations, type Course } from '../data/destinations'
 import { editPhrasebook, progressFor, type Game, type Update, type SavedPhrase } from '../services/game'
-import { guide, menuSample, readPage, studyPage, translate, validFile, validSource, unavailable } from '../services/tools'
+import { guide, menuSample, printedMenu, readPage, studyPage, translate, validFile, validSource, unavailable } from '../services/tools'
 import { sourceLimit, type DocumentStudy, type StudyPhrase } from '../../supabase/functions/tea/contract'
 import { toolNames, toolIcons, type ToolRequest } from './ToolButton'
 import { AudioLines, PracticePhrase } from './PracticePhrase'
@@ -152,6 +152,7 @@ function Lesson({study,ctx}: {study:DocumentStudy;ctx:Context}) {
 
 function Scanner({ctx}: {ctx:Context}) {
   const {target}=ctx
+  const [sample,setSample] = useState(false)
   const [file,setFile]=useState<Blob>()
   const [preview,setPreview]=useState('')
   const [consent,allow]=useState(false)
@@ -170,7 +171,7 @@ function Scanner({ctx}: {ctx:Context}) {
     return ()=>URL.revokeObjectURL(url)
   },[file])
   function reset() {
-    stop();cancelVoice();allow(false);remember('');set('');note('');show('');teach(undefined);setFile(undefined);setPreview('')
+    stop();cancelVoice();setSample(false);allow(false);remember('');set('');note('');show('');teach(undefined);setFile(undefined);setPreview('')
   }
   function pick(input:HTMLInputElement) {
     const blob=input.files?.[0]
@@ -187,6 +188,16 @@ function Scanner({ctx}: {ctx:Context}) {
     note([result.status==='partial'?'Some text may be missing.':'',result.truncated?'Only the first part fits here.':'',
       'Check the text against your page. Correct any mistakes before translating.'].filter(Boolean).join(' '))
   })
+  const printed = sample ? printedMenu(target) : ''
+  const differs = sample && text.trim().replace(/\s+/g,' ') !== printed.replaceAll('\n',' ')
+  const enough = new Set(text.trim().split(/\s+/).filter(w=>validSource(w,target))).size >= 2
+  function correct(source:string) {
+    cancelVoice()
+    set(source)
+    show('')
+    teach(undefined)
+    stop()
+  }
   const learn = () => run('Preparing your lesson…',async signal=>{
     const translation = meaning || await translate(text.trim(),target,'toEnglish',signal)
     signal.throwIfAborted()
@@ -204,6 +215,7 @@ function Scanner({ctx}: {ctx:Context}) {
         note('')
         const blob = await menuSample(target)
         signal.throwIfAborted()
+        setSample(true)
         setFile(blob)
       })}><FileText/> Try sample menu</button>
       <input ref={upload} type="file" accept="image/png,image/jpeg,application/pdf" hidden onChange={e=>pick(e.target)}/>
@@ -230,10 +242,15 @@ function Scanner({ctx}: {ctx:Context}) {
     {notice && file && <>
       <label>Extracted text
         <textarea lang={target} value={text} maxLength={sourceLimit} disabled={busy}
-          onChange={e=>{cancelVoice();set(e.target.value);show('');teach(undefined);stop()}}/>
+          onChange={e=>correct(e.target.value)}/>
       </label>
       <div className="ku-row">
-        {!study && <button className="ku-cta" disabled={busy || !validSource(text.trim(),target)} onClick={learn}>
+        {differs && <>
+          <p className="ku-note">The scan differs from the printed sample. Check for missing words and prices.</p>
+          <button disabled={busy} onClick={()=>correct(printed)}>Use printed sample text</button>
+        </>}
+        {!enough && <small>Add at least two different words from the page to make a quiz.</small>}
+        {!study && <button className="ku-cta" disabled={busy || !enough || differs || !validSource(text.trim(),target)} onClick={learn}>
           {meaning?'Retry lesson':'Translate & learn'}
         </button>}
         {validSource(text.trim(),target) && <AudioLines target={target} text={text.trim()}/>}

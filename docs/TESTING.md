@@ -2,7 +2,7 @@
 
 ## Ten-city release candidate
 
-The current suite passed 169 tests in 20 files with two workers and a 30-second ceiling per test. Parallel Playwright sessions on the same Windows host caused timeouts at the default five-second ceiling. The complete rerun used the same assertions. TypeScript, a production build, dependency audits and the client credential scan passed.
+The current suite passed 170 tests in 20 files with two workers and a 30-second ceiling per test. Parallel Playwright sessions on the same Windows host caused timeouts at the default five-second ceiling. The complete rerun used the same assertions. TypeScript, a production build, dependency audits and the client credential scan passed.
 
 | Coverage | Evidence |
 | --- | --- |
@@ -10,7 +10,7 @@ The current suite passed 169 tests in 20 files with two workers and a 30-second 
 | Study and rewards | The automated course tests check example links, native scripts, both story and optional dialogue, first-unit progress, switching, reloaded saves and prevention of repeated rewards. |
 | Voice contracts | Local provider fixtures check language selection, transcription, synthesis and five-part coaching. The tests include failure paths. Live voice quality has not been checked by a fluent speaker in each region. |
 | Translation and scanning | Browser fixtures cover ten distinct menus, rejected files, consent, failed upload and retry, asynchronous polling, a partial result, correction, translation, vocabulary, a quiz and saving across languages. These are simulated provider responses. |
-| Live services | A local server test sent one synthetic Odia request through Bulbul, Saaras and the tutor. The transcribed order was accepted. Hindi and Odia translated both ways using Mayura. The Hindi reverse translation confused ginger tea with ginger ale. |
+| Live services | A local server test sent one synthetic Odia request through Bulbul, Saaras and the tutor. The transcribed order was accepted. Hindi and Odia translated both ways using Mayura. The Hindi reverse translation confused ginger tea with ginger ale. In a live Telugu sample, Document AI captured three prices and one dish name. The UI now compares a sample with its original text and requires correction when it differs. A regression test covers a model echoing Telugu into the Latin reading field. |
 | Database | Authenticated synthetic owners exercised create, read, update, cross-account denial, spoofed ownership and malformed snapshot rejection. All synthetic rows rolled back. |
 
 Run `pnpm test:regions` for the browser matrix and `pnpm test:tools` for the tools. Run `pnpm test --maxWorkers=2 --testTimeout=30000` when sharing a test machine. The previous bilingual baseline below records earlier results and the original 3D size warning.

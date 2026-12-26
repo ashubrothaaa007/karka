@@ -127,3 +127,16 @@ test('OCR evidence governs quiz, answer, prices, roleplay and vocabulary in ever
   expect(() => parseTranslation('ചായ', 'hi', 'fromEnglish')).toThrow()
   expect(() => parseTranslation('चाय', 'hi', 'toEnglish')).toThrow()
 })
+
+test('a tutor echo uses the verified menu readings without manufacturing missing lines', () => {
+  const source = 'ఇడ్లీ ₹80\nదోసె ₹60\nటీ ₹20'
+  const echo = {
+    menu: true, roman: source, explanation: 'The symbol ₹ marks a price.',
+    words: [{native:'ఇడ్లీ',roman:'idlee',en:'idli'}, {native:'దోసె',roman:'doses',en:'dosa'}, {native:'టీ',roman:'tee',en:'tea'}],
+  }
+  const lesson = makeStudy(echo, source, 'te')
+  expect(lesson.roman).toBe('idlee ₹80\ndose ₹60\ntee ₹20')
+  expect(lesson.words[1].roman).toBe('dose')
+  expect(() => makeStudy(echo, 'ఇడ్లీ ₹80\n₹60\n₹20', 'te')).toThrow()
+  expect(() => makeStudy(echo, source + ' వేరే పదం', 'te')).toThrow()
+})

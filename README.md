@@ -95,7 +95,7 @@ These captures come from the local production build. The street and lesson views
 Open the grid beside the clock, or start from a word, a lesson or feedback. Choosing another language here keeps you in the same city.
 
 1. **Instant Translate** works in both directions between English and a course language. Swap directions, copy the result or listen. For exact course matches, compare the translation with the lesson meaning and pronunciation.
-2. **Scan & Learn** starts with a sample menu for any of the ten cities. You can also select an image, take a photo on supported devices or choose a simple single-page PDF. Read the processing notice before sending. Check the extracted text, correct mistakes and choose **Translate & learn**. Find an item on the page, answer a question and practise a reply.
+2. **Scan & Learn** starts with a sample menu for any of the ten cities. You can also select an image, take a photo on supported devices or choose a simple single-page PDF. Read the processing notice before sending. Check the extracted text. If a sample line is missing, compare the image and choose **Use printed sample text**. For a personal page, type any corrections yourself. Then choose **Translate & learn**. Find an item on the page, answer a question and practise a reply.
 3. **Saved Phrasebook** keeps selected translations, vocabulary and replies by language. Hide the text and try saying the phrase from its meaning. Record yourself locally, reveal the phrase and compare your recording to the target voice.
 
 | Instant Translate | Scan & Learn |
@@ -232,7 +232,7 @@ For a separate development Supabase project, review and apply the [progress migr
 
 ## Testing
 
-The [recorded local checks](docs/TESTING.md) include **169 passing automated tests across 20 files**, a production build, a ten-city WebGL walkthrough on desktop and emulated touch, and a scripted walkthrough of all 16 original conversations. A repeated mission or chest awarded no duplicate payout. Simulated microphone failures and a failed assessment preserved the current objective.
+The [recorded local checks](docs/TESTING.md) include **170 passing automated tests across 20 files**, a production build, a ten-city WebGL walkthrough on desktop and emulated touch, and a scripted walkthrough of all 16 original conversations. A repeated mission or chest awarded no duplicate payout. Simulated microphone failures and a failed assessment preserved the current objective.
 
 The new browser checks cover ten sample menus, OCR correction, quizzes, phrase saving, replay and restoration with mocked responses. A live server check used a synthesized Odia request for tea to test Bulbul, Saaras and the 105B tutor. Bidirectional Mayura requests succeeded for Hindi and Odia. A Hindi ginger tea order came back as ginger ale. The translator includes a lesson gloss for exact curriculum matches.
 
