@@ -137,6 +137,14 @@ test('a tutor echo uses the verified menu readings without manufacturing missing
   const lesson = makeStudy(echo, source, 'te')
   expect(lesson.roman).toBe('idlee ₹80\ndose ₹60\ntee ₹20')
   expect(lesson.words[1].roman).toBe('dose')
+  const mixed = makeStudy({
+    ...echo, roman: 'Idli ₹80 Dosai ₹60 Te ₹20', explanation: 'Dosai ends in a long a.',
+    words: [echo.words[0], {native:'దోసె',roman:'Dosai',en:'savory pancake'}, {native:'టీ',roman:'Te',en:'tea'}],
+  }, source, 'te')
+  expect(mixed.roman).toBe(lesson.roman)
+  expect(mixed.words.map(word => word.roman)).toEqual(['idlee','dose','tee'])
+  expect(mixed.explanation).not.toContain('Dosai')
+  expect(mixed.explanation).toContain('idlee')
   expect(() => makeStudy(echo, 'ఇడ్లీ ₹80\n₹60\n₹20', 'te')).toThrow()
   expect(() => makeStudy(echo, source + ' వేరే పదం', 'te')).toThrow()
 })

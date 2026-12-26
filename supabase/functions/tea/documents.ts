@@ -165,6 +165,7 @@ Return only JSON with keys "roman", "explanation", "menu", "words".
 roman: transliterate the entire source using ONLY Latin letters. Keep digits and line breaks. Never copy native script into roman.
 explanation: one brief English reading tip on a word or construction from this page. Refer to it
 by Romanization. Use Latin letters only. Do not summarize prices or add outside facts.
+Focus on word meaning and usage. Avoid claims about spelling, vowel length or pronunciation.
 menu: boolean true only for a clear menu of orderable food or drinks, otherwise false.
 words: array of 2 to 5 distinct useful terms, each with three short strings:
 {"native":"exact substring copied from source in ${script} script", "roman":"Latin transliteration",
@@ -207,10 +208,26 @@ export function makeStudy(raw: unknown, source: string, target: VoiceTarget) {
     throw Error('Insufficient evidence')
   const echoed = typeof proposed === 'string' && nativeText(proposed,target)
   const names: readonly string[] = languages[target].menu
+  // For a known printed menu we can check even plausible Latin output.
+  // Preserve the source line order and prices, including corrected amounts.
+  const rows = source.trim().split('\n')
+  const menuRows = rows.map(row => {
+    const index = names.findIndex(name => row.startsWith(name) && /^\s+₹\s*\d+\s*$/.test(row.slice(name.length)))
+    return index < 0 ? null : row.replace(names[index], guides[target][index])
+  })
+  const knownMenu = menuRows.every(row => row !== null) && rows.length > 1
+    && inputWords.every(w => names.includes(w.native))
+  const spelling = (value: string) => {
+    const normalized = value.toLowerCase().trim().replace(/\s+/g, ' ')
+    return target === 'te' ? normalized.replace(/\bidli\b/g, 'idlee') : normalized
+  }
+  const printed = menuRows.join('\n')
+  const conflict = knownMenu && typeof proposed === 'string' && (spelling(proposed) !== spelling(printed)
+    || inputWords.some(w => typeof w.roman !== 'string' || spelling(w.roman) !== guides[target][names.indexOf(w.native)]))
   const words = inputWords.map(w => {
     if (!w.native || !source.includes(w.native)) throw Error('Missing source word')
     const index = names.indexOf(w.native)
-    return !echoed || index < 0 ? w : { ...w, roman: guides[target][index] }
+    return (!echoed && !conflict) || index < 0 ? w : { ...w, roman: guides[target][index] }
   })
   // The tutor occasionally echoes OCR into the Latin field. Rebuild only
   // when the source is fully covered by verified terms. No invented lines.
@@ -220,7 +237,7 @@ export function makeStudy(raw: unknown, source: string, target: VoiceTarget) {
   for (const [native,reading] of [...readings].sort((a,b) => b[0].length-a[0].length)) {
     covered = covered.replaceAll(native, () => reading)
   }
-  const roman = echoed && nativeText(covered,'en') ? covered : proposed
+  const roman = conflict ? printed : echoed && nativeText(covered,'en') ? covered : proposed
   const term = words[0]
   const templatesForCourse = templates[target]
   const practice = {
@@ -229,7 +246,10 @@ export function makeStudy(raw: unknown, source: string, target: VoiceTarget) {
     en: menu ? 'Please give me ' + term.en + '.' : 'What does “' + term.roman + '” mean?',
   }
   return parseStudy({
-    roman, explanation, words, practice,
+    roman, words, practice,
+    explanation: conflict
+      ? 'Find “' + term.roman + '” (' + term.en + ') and read across to its price. Listen once, then repeat the word.'
+      : explanation,
     question: 'Which printed expression means “' + term.en + '”?',
     choices: words.map(word => word.native).sort(),
     answer: term.native,
