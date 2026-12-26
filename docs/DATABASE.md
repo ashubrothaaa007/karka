@@ -4,9 +4,9 @@ A guest can play and keep local progress without a Supabase account. Voice uses 
 
 Both cities fit the existing version-1 JSON snapshot. The client upgrades a single-language save as Malayalam, stores inactive course records under `parked`, and shares one wallet per player. No new SQL or changes to deployed data are needed for the two-language update. The original migration remains available for a new installation.
 
-## Enabling a development project
+## Enabling another project
 
-1. Review `supabase/migrations/20261226074701_karka_progress.sql` and apply it to a disposable development project. The migration is supplied unapplied. Keep production changes subject to explicit project-owner approval.
+1. Review `supabase/migrations/20261226074701_karka_progress.sql` and apply it to a disposable development project. Run `supabase link --project-ref YOUR_PROJECT_REF` and inspect `supabase db push --linked --dry-run` before running `supabase db push --linked`. On an existing database, check its migration history first.
 2. Enable email/password sign-in and add the local app origin to the Auth redirect allowlist. Optionally configure Google in Supabase Auth. Keep OAuth client secrets in the provider dashboard.
 3. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the ignored local development environment. Use a browser-safe key beginning with `sb_publishable_`. Once Auth and the migration are ready, set `VITE_SUPABASE_SYNC_ENABLED=true`. Optionally set `VITE_SUPABASE_GOOGLE=true`. Restart Vite. When the public configuration is absent, Progress runs locally and hides account controls.
 4. In Progress, create an account or sign in. After an email or Google redirect, return to Progress in the original browser to finish the PKCE flow. Use **Save to cloud** to copy guest progress to the signed-in account. On another device sign in, check the cloud XP, mission count and timestamp, then use **Restore**.

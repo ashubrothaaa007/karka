@@ -10,6 +10,10 @@
 </p>
 
 <p align="center">
+  <a href="https://karka-roan.vercel.app/"><img src="https://img.shields.io/badge/Play_KARKA_Live-ACED85?style=for-the-badge&amp;logo=vercel&amp;logoColor=112D32" alt="Play KARKA Live" /></a>
+</p>
+
+<p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#gameplay-gallery">Gameplay gallery</a> ·
   <a href="#how-sarvam-ai-powers-karka">Voice pipeline</a> ·
@@ -24,9 +28,11 @@
   <img alt="Supabase Edge Functions" src="https://img.shields.io/badge/Supabase-Edge_Functions-17574e?logo=supabase" />
 </p>
 
-[![Kili and a learner face Mani’s tea stall across a Chennai street, with the first Tamil mission and minimap visible](docs/gallery/chennai.webp)](docs/chennai.png)
+[![Kili and a learner face Mani’s tea stall across a Chennai street, with the first Tamil mission and minimap visible](docs/gallery/chennai.webp)](https://karka-roan.vercel.app/)
 
 ## Quick start
+
+[Open KARKA at https://karka-roan.vercel.app](https://karka-roan.vercel.app/) in a recent browser with sound enabled. No installation or sign-in is required.
 
 **Play as a guest.** Enter your name, pick a city and choose **Beginner** for the most help. Walk straight ahead to the tea counter and press **E** or tap **Talk**. Try one of these opening lines.
 
@@ -71,13 +77,13 @@ The interface and default explanations are in English. Malayalam learners can al
 
 ## Gameplay gallery
 
-Select a capture to open the original. These are local gameplay sessions. The voice examples used real Sarvam services with synthetic microphone input. The mobile views use Chrome touch emulation.
+The Chennai and Kochi street views come from the [hosted game](https://karka-roan.vercel.app/). The other captures show local sessions, including live Sarvam responses to synthetic microphone input. The mobile views use Chrome touch emulation.
 
 | Meet Kili | Pick a destination |
 | --- | --- |
 | [![Kili greets the learner and asks for a display name](docs/gallery/onboarding.webp)](docs/onboarding.png) | [![Illustrated Chennai and Kochi destination cards](docs/gallery/destinations.webp)](docs/destinations.png) |
 | **Chennai · Marina Beach** | **Kochi · Biju’s Tea House** |
-| [![Following the beach path past a lighthouse and fishing boats towards Priya](docs/gallery/marina.webp)](docs/marina.png) | [![Walking with Kili towards Biju’s tea house in Kochi](docs/gallery/kochi.webp)](docs/kochi.png) |
+| [![Following the beach path past a lighthouse and fishing boats towards Priya](docs/gallery/marina.webp)](docs/marina.png) | [![Walking with Kili towards Biju’s tea house in Kochi](docs/gallery/kochi.webp)](docs/gallery/kochi.webp) |
 | **Get a hint** | **Follow the learning path** |
 | [![Kili offers directions and a Malayalam phrase to practise slowly](docs/gallery/kili.webp)](docs/kili.png) | [![The Tamil trail starts at the tea stall with five words and daily goals](docs/gallery/tamil-path.webp)](docs/tamil-path.png) |
 | **Speak with Mani** | **Review an answer with Biju** |
@@ -210,9 +216,9 @@ For a separate development Supabase project, review and apply the [progress migr
 
 ## Testing
 
-The [recorded local checks](docs/TESTING.md) include **100 passing automated tests across 15 files**, a production build, both cities’ first units on desktop and emulated touch, and a scripted walkthrough of all 16 conversations. A repeated mission or chest awarded no duplicate payout. Simulated microphone failures and a failed assessment preserved the current objective.
+The [recorded local checks](docs/TESTING.md) include **101 passing automated tests across 15 files**, a production build, both cities’ first units on desktop and emulated touch, and a scripted walkthrough of all 16 conversations. A repeated mission or chest awarded no duplicate payout. Simulated microphone failures and a failed assessment preserved the current objective.
 
-Local provider checks also used Bulbul-generated speech to exercise Saaras, Sarvam 105B and Bulbul in both languages. Those examples test the software path. Human speech recognition, physical phone performance and speaker echo need hands-on checks.
+On the hosted gateway, Saaras transcribed synthetic Tamil and Malayalam orders, Sarvam 105B evaluated the requests, and Bulbul generated both vendors’ replies and individual vocabulary words. A Tamil order for coffee during the tea task received a correction and stayed on the same step. The [release checks](docs/TESTING.md#hosted-release) distinguish live calls from replayed browser tests. Human speech recognition, physical phone performance and speaker echo need hands-on checks.
 
 ### Reproduce the checks
 

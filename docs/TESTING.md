@@ -1,5 +1,15 @@
 # Verification notes
 
+## Hosted release
+
+[Play the checked build](https://karka-roan.vercel.app/) · [Reproduce the deployment](DEPLOYMENT.md)
+
+- **Public access.** A clean browser opened the HTTPS site without a Vercel or KARKA login. The title, squirrel favicon, welcome screen and 3D canvas loaded. The asset check fetched the build assets and compared the original icons and audio to local files.
+- **Real calls.** Two previously synthesized 16 kHz WAV tea orders went through the production gateway. Saaras returned both phrases in their intended scripts. Sarvam 105B accepted the Tamil and Malayalam orders and asked about sugar. Bulbul generated non-silent WAVs for both replies and the two tea vocabulary words.
+- **Tamil retry.** Two initial correct-order evaluations failed upstream. After a prompt revision and a guard against asking the next question too early, the correct request scored 100 and a typed, grammatically incorrect coffee request scored 30. It received a correction and remained on the current objective. These observations come from individual responses. They do not measure human recognition accuracy or guarantee identical future scores.
+- **Browser journeys.** Fresh desktop and touch-emulated Chrome sessions completed the first unit in each city. Each session used real hosting, health checks and local audio. To avoid additional charges the automated journeys replayed the recorded provider results for the opening turn, used a synthetic microphone and finished the mission in scripted practice. They verified movement, proximity, lesson checkpoints, audio mute, rewards and guest progress after refresh. Physical microphones and phones remain untested.
+- **Boundaries.** The deployed gateway rejected an unrelated origin, bad action and oversized JSON. Non-billable health calls reached HTTP 429 under the configured per-IP rule. Direct calls without a gateway credential returned 401. A rollback-only test on the hosted table verified owner operations, blocked cross-account reads and updates, rejected spoofed ownership and malformed saves, and retained no synthetic rows. The optional Auth UI is disabled.
+
 ## Reproduce the non-billable checks
 
 Use Node.js 24 and pnpm 12.23.0. Playwright tries local Chrome first. Install its Chromium build with `pnpm exec playwright install chromium` if needed.
@@ -23,7 +33,7 @@ The build runs TypeScript with `--noEmit`. Game walkthroughs serve `dist` locall
 | Check | Observed outcome |
 | --- | --- |
 | TypeScript and production build | Passed. Vite warned about the lazy 3D dependency at 925.10 kB minified, 243.36 kB gzip. |
-| Automated suite | All 100 tests passed across 15 files. Coverage includes route finding, jumping, collisions, traffic, old saves, profile validation, lesson checkpoints, both eight-unit courses, review, rewards, scoring, permissions, recording interruptions, voice validation and gateway behavior. |
+| Automated suite | All 101 tests passed across 15 files. Coverage includes route finding, jumping, collisions, traffic, old saves, profile validation, lesson checkpoints, both eight-unit courses, review, rewards, scoring, permissions, recording interruptions, voice validation and gateway behavior. |
 | Chrome desktop and emulated touch | Passed at 1500 × 900 and 390 × 844. Entered a guest name, walked to Biju, left and returned to range, retried an answer, reloaded partway, finished and replayed, bought a shirt and changed the name. Refresh retained the purchase, name and five-word checkpoint. A repeated mission paid nothing. |
 | Destinations | Tested keyboard selection at 1366, 768, 390, 320 and 844 pixel widths. Checked both WebGL worlds. Walked to Mani and Biju, completed the first mission in each course and changed cities via Progress and Settings. Restored the original location, separate records and shared 240 XP and 100 coins after switching and refreshing. |
 | Learning path | Completed the first unit in each course with scripted practice on desktop and touch. Reopened after one word, completed listening, sentence building and rehearsal, met the local tea seller in town, finished four turns, returned to the challenge, opened the chest and revisited it. Totals remained 250 XP and 75 coins. The daily record showed five words, seven sentence practices, one conversation and one challenge. |
@@ -33,7 +43,7 @@ The build runs TypeScript with `--noEmit`. Game walkthroughs serve `dist` locall
 | Empty transcript and assessment failure | Chrome's test microphone produced a 16 kHz mono WAV on desktop and emulated touch. A blank transcription prompted a retry. The next transcript could be edited. An injected HTTP 502 preserved the edit. Neither failure altered history, daily goals, mission steps, XP, coins or conversation counts. |
 | Earlier dialog checks | Tested simulated permission denial, silence, unavailable audio and retry flows. Checked track cleanup. Inspected English and Tamil feedback layouts in isolated browser tests including 768 × 1024, 375 × 720 and 812 × 375. |
 | Earlier responsive checks | Inspected the actual app at 1920 × 1080, 1366 × 768, 820 × 1080, 390 × 844, 844 × 390 and 320 × 568 with reduced motion. Checked scrolling, collapsed goals, keyboard shortcuts, joystick, taps and label fit. Adjusted the mobile heading, unit selector, spacing and moving hover target. [Screenshots](DEMO_SCRIPT.md#in-game-screenshots) |
-| Production gateway | Local cases exercise the production handler with the firewall SDK and simulated external services. Hosting and live firewall configuration still need staging. |
+| Production gateway | Local cases exercise the production handler with the firewall SDK and simulated external services. See the hosted checks above for production results. |
 | Database | The [RLS test](../tests/progress-rls.sql) previously passed with stand-in Auth roles in disposable PostgreSQL 16 and rolled back. No hosted migration was applied. |
 | Distribution | Release checks passed on project sources and 60 built assets. No configured key or privileged key pattern matched. A pattern scan has limited coverage. The private PRD and local credentials are ignored. |
 
