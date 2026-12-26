@@ -208,6 +208,24 @@ test('Tamil coaching requires the stated correction and any missing concept in E
   ]) expect(() => parseAssessment({ ...partial, ...fields }, 'ta')).toThrow()
 })
 
+test('an incorrect tea order cannot make Mani ask about sugar while retrying', async () => {
+  const [order, sugar] = chennai[0].turns
+  const wrong = {
+    ...tamil, native: 'காபியா? ' + sugar.owner.ml, intent: 'other', missingEn: 'Order tea instead of coffee.',
+    parts: tamil.parts.map(p => p.name === 'intent' ? {
+      ...p, issue: 'major', reasonEn: 'You ordered coffee.', correctionEn: 'Ask for tea instead.',
+    } : p),
+  }
+  const handle = createHandler({ gatewayToken, apiKey, request: chat(wrong) })
+  const response = await handle(req({
+    action: 'conversation', target: 'ta', mission: 0, step: 0, history: [], text: 'ஒரு காபி கொடுங்க.',
+  }))
+  const { answer } = await response.json()
+  expect(answer).toMatchObject({ ...order.owner, intent: 'other', missingEn: wrong.missingEn, score: 80 })
+  expect(answer.parts[0].correctionEn).toBe('Ask for tea instead.')
+  expect(validateAssessment(answer, 'ta')).toBe(true)
+})
+
 test('a Chennai correction never teaches the learner to repeat the NPC’s next question', async () => {
   const [order, sugar] = chennai[0].turns
   const valid = {

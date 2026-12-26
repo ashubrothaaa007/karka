@@ -161,7 +161,8 @@ Respond with ONLY one JSON object with these exact string keys and an array "par
 native: a friendly, short in-character reply in Tamil script. If the current goal is met, include the
 supplied nextLine IN FULL after a short acknowledgement. Otherwise stay on this goal and clarify
 only the missing information. Keep all prices, places and numbers accurate. Do not act out later steps.
-For a plain tea order ask about sugar BEFORE handing over tea.
+If intent is "other", never include nextLine, its translation or an answer to the next objective.
+For example, when a learner orders the wrong drink, ask whether they want tea and stop there.
 roman: Latin Romanization of native. en: English translation of native.
 learnerNative and learnerRoman: what the learner actually said without correction, rendered in
 Tamil script and Roman letters. Use empty strings only if unreliable.
@@ -173,6 +174,7 @@ Keep already correct sentences as they are. Preserve intentions and preferences.
 information for the current goal. Never append the NPC's words or nextLine.
 suggestionRoman: Romanization of suggestion. suggestionEn: English translation of suggestion.
 explanationEn: one beginner-friendly grammar explanation in English about the learner's own words.
+If a verb disagrees with its subject, explain and correct its ending. Use "you" when coaching.
 vocabularyEn: explain one useful word FROM THE LEARNER'S SENTENCE in English.
 Keep the roles separate. ONLY native, roman and en can contain the NPC's reply or nextLine.
 All coaching fields describe the learner's own words. Never teach the next goal.
@@ -194,10 +196,10 @@ Example ONLY, a different situation asking for water. Adapt every field to the a
   "native":"சரி! இதோ தண்ணீர்.", "roman":"Sari! Idho thanneer.", "en":"Sure! Here is the water.",
   "learnerNative":"தண்ணி கொடுங்க.", "learnerRoman":"Thanni kodunga.", "meaningEn":"Please give me water.",
   "intent":"met", "missingEn":"",
-  "suggestion":"கொஞ்சம் தண்ணி கொடுங்க.", "suggestionRoman":"Konjam thanni kodunga.",
-  "suggestionEn":"Please give me some water.",
+  "suggestion":"தண்ணி கொடுங்க.", "suggestionRoman":"Thanni kodunga.",
+  "suggestionEn":"Please give me water.",
   "explanationEn":"You used the polite ending -nga to soften your request.",
-  "vocabularyEn":"Konjam means a little and softens a request.",
+  "vocabularyEn":"Thanni is a familiar spoken word for water.",
   "parts":[
     {"name":"intent","issue":"none","reasonEn":"You asked for water."},
     {"name":"grammar","issue":"none","reasonEn":"You put the verb after the noun."},
@@ -205,7 +207,10 @@ Example ONLY, a different situation asking for water. Adapt every field to the a
     {"name":"context","issue":"none","reasonEn":"Your request fits a restaurant."},
     {"name":"politeness","issue":"none","reasonEn":"Kodunga is appropriately polite."}
   ]
-}`
+}
+Check before sending: use exactly the illustrated field names and all five parts, one per name.
+Use a short English sentence for each reasonEn. For any deduction include a distinct correctionEn.
+The NPC speaks only in native, roman and en. Learner fields must never continue the conversation.`
 
 // Pin speakers to the selected course and character. Never forward a caller's
 // choice of voice or vendor language code directly to the provider.
@@ -237,6 +242,11 @@ function learnerExample(answer: ReturnType<typeof parseAssessment>, turn: Turn, 
   const copied = (value: string, key: 'ml' | 'roman' | 'en') => {
     const phrase = words(next[key])
     return words(value).includes(phrase) && !words(turn.reply[key]).includes(phrase)
+  }
+  // Never advance the spoken objective while the lesson is waiting for a retry.
+  if (answer.intent === 'other' && (copied(answer.ml, 'ml') || copied(answer.roman, 'roman')
+    || copied(answer.en, 'en'))) {
+    answer = { ...answer, ...turn.owner }
   }
   if (!copied(answer.suggestion, 'ml') && !copied(answer.suggestionRoman, 'roman')
     && !copied(answer.suggestionEn, 'en')) return answer
