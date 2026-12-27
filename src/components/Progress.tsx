@@ -1,3 +1,6 @@
+import { completedStops } from '../services/game'
+import { cloudTarget as cloud } from '../services/cloudTarget'
+import { Stickers } from './Stickers'
 import { lazy, Suspense, useState } from 'react'
 import {
   Award,
@@ -27,7 +30,8 @@ import {
 } from 'lucide-react'
 import { destinations } from '../data/destinations'
 import { CourseOverview } from './Destinations'
-import { missionsFor } from '../data/missions'
+import { missionsFor, routeFor, routeMissions } from '../data/missions'
+import { storyMission } from '../../supabase/functions/tea/story'
 import { hasUtterance } from '../../supabase/functions/tea/contract'
 import { vocabularyFor, unitsFor, type Vocab } from '../data/vocabulary'
 import { level, streak, type Game } from '../services/game'
@@ -39,6 +43,7 @@ import {
   nextReview,
   recentDays,
   skills,
+  speakingReview,
   status,
   type StudyProps,
 } from '../services/study'
@@ -47,13 +52,6 @@ import { Listen, useStudyAudio } from './StudyAudio'
 import '../styles/study.css'
 
 const CloudSave = lazy(() => import('./CloudSave'))
-const url = import.meta.env.VITE_SUPABASE_URL
-const cloud =
-  import.meta.env.VITE_SUPABASE_SYNC_ENABLED === 'true' &&
-  url &&
-  URL.canParse(url) &&
-  (url.startsWith('https://') || (import.meta.env.DEV && /^http:\/\/(localhost|127\.0\.0\.1):/.test(url))) &&
-  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.startsWith('sb_publishable_')
 
 function Vocabulary({ game, saved }: { game: Game; saved: Vocab[] }) {
   const missions = missionsFor(game.course)
@@ -157,7 +155,7 @@ function Vocabulary({ game, saved }: { game: Game; saved: Vocab[] }) {
 }
 
 function Performance({ game }: { game: Game }) {
-  const missions = missionsFor(game.course)
+  const missions = routeMissions(game)
   const [spoken, setSpoken] = useState(true)
   const history = game.history.filter((h) => h.spoken === spoken && h.live)
   const scores = history.flatMap((h) => (h.score !== undefined ? [h.score] : [])).slice(-12)
@@ -174,7 +172,7 @@ function Performance({ game }: { game: Game }) {
     intent: 'Name the item or destination you need.',
     vocabulary: 'Revisit words marked for review.',
     context: 'Listen for the question before replying.',
-    politeness: 'Try “tharaamo?” to soften a request.',
+    politeness: game.course === 'ml' ? 'Try “tharaamo?” to soften a request.' : 'Listen for polite endings in the suggested phrase.',
   }
   return (
     <div className="ks-duo">
@@ -284,10 +282,10 @@ function Performance({ game }: { game: Game }) {
       </section>
       <section className="ks-panel">
         <div className="ks-between">
-          <h3>Completed missions</h3>
+          <h3>Completed missions · {game.adventure?.active?'City Story':'Original route'}</h3>
           <ScrollText size={20} />
         </div>
-        {!game.completed.length && <p className="ks-note">Your first stop is {missions[0].place}.</p>}
+        {!game.completed.length && <p className="ks-note">Your first stop is {missions[routeFor(game)[0]].place}.</p>}
         {game.completed.map((index) => (
           <p key={index} className="ks-row ks-finished">
             <Trophy size={17} />
@@ -347,7 +345,7 @@ function History({ game, update }: Pick<StudyProps, 'game' | 'update'>) {
             <details className="ks-history" key={entry.time + '-' + i}>
               <summary>
                 <span>
-                  {missions[entry.mission]?.title ?? 'Practice'}
+                  {entry.story ? storyMission(game.course,entry.mission).title : missions[entry.mission]?.title ?? 'Practice'}
                   <small>{new Date(entry.time).toLocaleString()}</small>
                 </span>
                 <span>
@@ -394,6 +392,7 @@ const badgeIcons = [MessageCircle, Trophy, Flame, Mic, Footprints, Route, Gift, 
 export function Progress({
   game,
   update,
+  review,
   onClose,
   onEditProfile,
   onChangeLanguage,
@@ -411,6 +410,7 @@ export function Progress({
   const learned = saved.filter((w) => game.words[w.id].correct > 0).length
   const mastered = saved.filter((w) => game.words[w.id].mastered).length
   const due = dueWords(game)
+  const revisit = speakingReview(game)
   const goals = dailyGoals(game)
   const spoken = game.history.filter((h) => h.spoken).length
   const sentences = game.sentences
@@ -473,13 +473,19 @@ export function Progress({
           </div>
         </div>
         <CourseOverview game={game} open={onChangeLanguage} />
+        {revisit && review && <section className="ks-panel ks-between">
+          <div><small>One more try with {revisit.npc}</small><h3>{revisit.goal}</h3></div>
+          <button className="ks-btn ks-bright" onClick={()=>review(revisit.mission,revisit.step)}>
+            <Mic/> Rehearse reply
+          </button>
+        </section>}
         <p className="ks-label">{destination.name} progress</p>
         <div className="ks-stats">
           {[
             { label: 'Words learned', Icon: BookOpen, value: learned },
             { label: 'Sentences practised', Icon: Keyboard, value: Math.max(sentences, game.history.length) },
             { label: 'Conversations finished', Icon: MessageCircle, value: game.conversations },
-            { label: 'Missions', Icon: Target, value: game.completed.length + '/' + missions.length },
+            { label: 'Missions', Icon: Target, value: completedStops(game) + '/' + missions.length },
             { label: 'Places found', Icon: MapPin, value: game.discovered.length + '/' + missions.length },
             { label: 'Rewards collected', Icon: Medal, value: game.lessons.length + '/' + units.length },
           ].map(({ label, Icon, value }) => (
@@ -571,6 +577,7 @@ export function Progress({
             ))}
           </div>
         </section>
+        <Stickers game={game}/>
         <History game={game} update={update} />
         <p className="ks-note">
           Recent replies · {spoken} voice · {game.history.length - spoken} text or edited. Scores use the

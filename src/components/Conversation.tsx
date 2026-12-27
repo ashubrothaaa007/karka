@@ -1,3 +1,6 @@
+import { ActivityLink } from './ActivityLink'
+import { chapterGames } from '../data/arcade'
+import { cityRoute } from '../data/missions'
 import { ToolButton } from './ToolButton'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -6,6 +9,7 @@ import {
   Bookmark,
   Check,
   Coins,
+  FileText,
   Flag,
   Headphones,
   Keyboard,
@@ -22,14 +26,19 @@ import {
 } from 'lucide-react'
 import { difficulties, hasUtterance, type Assessment } from '../../supabase/functions/tea/contract'
 import { destinations, type Course } from '../data/destinations'
-import { matchesTurn, missionsFor, type Line } from '../data/missions'
-import { unitsFor } from '../data/vocabulary'
+import { inStory, matchesTurn, routeFor, routeMissions, type Line } from '../data/missions'
+import { storyLead, storyPapers, type StoryPaper } from '../../supabase/functions/tea/story'
+import { retryHint } from '../services/assistance'
+import { mentionedIn, unitsFor, vocabularyFor } from '../data/vocabulary'
 import { achievements, studyWord } from '../services/study'
-import { recordAttempt, unlocked, type Game, type HistoryEntry, type Update } from '../services/game'
+import { continueTurn, recordAttempt, storyCount, unlocked, type Game, type HistoryEntry, type Update } from '../services/game'
 import { capture } from '../services/recording'
-import { evaluate, getTip, replyIssue, transcribe, unclear, unavailable } from '../services/voice'
+import { evaluate, getTip, recordingIssue, replyIssue, transcribe, unclear, unavailable, voiceIssue } from '../services/voice'
 import { Listen, useStudyAudio } from './StudyAudio'
+import { RecordingDuration } from './RecordingDuration'
+import { useVoiceStatus } from './VoiceStatus'
 import { Kili } from './Art'
+import { Portrait } from './NpcPortrait'
 import { cue } from '../audio/cues'
 import '../styles/conversation.css'
 
@@ -59,6 +68,48 @@ const dimensions = {
 }
 
 type AudioPlayer = ReturnType<typeof useStudyAudio>
+
+// Highlighting a line only reveals the course pronunciation. The separate
+// review keeps its own upload consent and never touches the learner's reply.
+function StoryDocument({ paper, mission, step, course, busy }: {
+  paper: StoryPaper; mission: number; step: number; course: Course; busy: boolean
+}) {
+  const [selected, select] = useState<number>()
+  const line = selected ?? (mission === 4 ? step : paper.focus)
+  const label = mission === 4 ? 'Scan order'
+    : mission === 3 ? (paper.title.includes('timetable') ? 'Scan timetable' : 'Scan ticket')
+    : mission === 5 ? 'Scan menu'
+    : paper.title === 'Market receipt' ? 'Scan receipt' : 'Scan shopping list'
+  return (
+    <section className="kc-document" aria-label={paper.title} data-ticket={mission === 3}>
+      <div className="kc-doc-title">
+        <FileText aria-hidden="true" size={21} />
+        <div><b>{paper.title}</b><small>{destinations[course].city}</small></div>
+      </div>
+      <div className="kc-doc-lines">
+        {paper.lines.map((row, i) => (
+          <button type="button" key={i} lang={course} data-line={i} aria-pressed={line === i} disabled={busy}
+            title="Show pronunciation" onClick={() => select(i)}>
+            <span aria-hidden="true">0{i + 1}</span>{row.native}
+          </button>
+        ))}
+      </div>
+      <ToolButton tab={1} disabled={busy} className="kc-paper" label={label}
+        help={{ mission, step, purpose: 'paper', paperLine: line }} />
+      <p aria-live="polite">{selected === undefined ? 'Tap a line for pronunciation.' : paper.lines[line].roman}</p>
+    </section>
+  )
+}
+
+function marketCue(goal: string) {
+  if (goal.includes('lower price')) return 'Try a polite counteroffer. Which amount fits your budget?'
+  if (goal.includes('and ask the price')) return 'Pair the quantity with the item, then ask how much it costs.'
+  if (/price|costs/.test(goal)) return 'Listen for the selling unit. Ask how much that amount costs.'
+  if (/whether|about/.test(goal)) return 'Name the item and ask whether the seller has it.'
+  if (goal.includes('ripe')) return 'How should the tomatoes look? Describe the ones you want.'
+  if (/Add|too|as well/.test(goal)) return 'Check the next item. How would you add it to your order?'
+  return 'Check the quantity and the unit. Say them together when you order.'
+}
 
 function Score({ score }: { score: number }) {
   return (
@@ -114,13 +165,14 @@ export function Feedback({
   tip,
 }: FeedbackProps) {
   const { assessment: result, passed } = entry
-  const mission = missionsFor(game.course)[index]
+  const mission = routeMissions(game)[index]
   const turn = mission.turns[step]
   const response = result ?? (passed ? (mission.turns[step + 1]?.owner ?? mission.goodbye) : turn.owner)
   const { language } = game
   const ta = language === 'ta'
   const spoken = entry.spoken ? 'Spoken reply' : entry.transcript ? 'Edited transcript' : 'Text reply'
   const excellent = result && result.score >= 90 && passed
+  const Suggestion = entry.story && !passed ? 'details' : 'div'
   return (
     <section className="kc-feedback" aria-label="Reply feedback">
       <div className="kc-columns">
@@ -144,7 +196,9 @@ export function Feedback({
               {passed ? 'Nice work' : 'Give it another go'}, {game.name}!
             </h3>
             <p>
-              {!result
+              {entry.story && index === 2 && !passed
+                ? <><strong>Kili’s market tip</strong> · {marketCue(turn.goal)}</>
+                : !result
                 ? passed
                   ? 'You matched a practice reply.'
                   : 'Try one of the suggested phrases.'
@@ -228,10 +282,11 @@ export function Feedback({
             <div>
               <small>What to say</small>
               <p>{turn.goal}</p>
-              <p lang={language}>{turn.reply[language]}</p>
+              {!entry.story && <p lang={language}>{turn.reply[language]}</p>}
             </div>
           )}
-          <div className="kc-reply-box kc-natural">
+          <Suggestion className="kc-reply-box kc-natural">
+            {entry.story && !passed && <summary>Compare phrasing</summary>}
             <small>
               <Sparkles />
               {result ? (result.score === 100 ? 'Natural phrasing' : 'Suggested correction') : 'Suggested phrase'}
@@ -241,7 +296,7 @@ export function Feedback({
             {result && <p lang={language}>{ta ? result.suggestionTa : result.suggestionEn}</p>}
             <Listen audio={audio} text={result?.suggestion ?? turn.reply.ml} short />
             <ToolButton tab={0} seed={result?.suggestion ?? turn.reply.ml} className="kc-plain" />
-          </div>
+          </Suggestion>
         </div>
       </div>
       {tip && (
@@ -274,7 +329,7 @@ export function Feedback({
   )
 }
 
-function reportWords(index: number, records: Result[], course: Course) {
+function reportWords(index: number, records: Result[], game: Game) {
   const seen = records
     .flatMap(({ entry, response }) => [
       entry.prompt,
@@ -283,8 +338,8 @@ function reportWords(index: number, records: Result[], course: Course) {
       response.ml,
     ])
     .join(' ')
-    .toLowerCase()
-  return unitsFor(course)[index].words.filter((word) => seen.includes(word.ml) || seen.includes(word.roman))
+  const cards = inStory(game, index) ? vocabularyFor(game.course) : unitsFor(game.course)[index].words
+  return cards.filter(mentionedIn(seen))
 }
 
 type SummaryProps = Pick<Props, 'index' | 'game' | 'onClose' | 'onLearn' | 'onTrack'> & {
@@ -295,10 +350,10 @@ type SummaryProps = Pick<Props, 'index' | 'game' | 'onClose' | 'onLearn' | 'onTr
 }
 
 function Summary({ index, game, previous, records, replay, audio, onClose, onLearn, onTrack }: SummaryProps) {
-  const missions = missionsFor(game.course)
+  const missions = routeMissions(game)
   const units = unitsFor(game.course)
   const mission = missions[index]
-  const next = missions.findIndex((_, i) => !game.completed.includes(i) && unlocked(game, i))
+  const next = routeFor(game).find(i => !game.completed.includes(i) && unlocked(game, i)) ?? -1
   const assessments = records.flatMap(({ entry }) => entry.assessment ?? [])
   const average = assessments.length
     ? Math.round(assessments.reduce((sum, a) => sum + a.score, 0) / assessments.length)
@@ -323,7 +378,7 @@ function Summary({ index, game, previous, records, replay, audio, onClose, onLea
   const lesson = revise || next < 0 ? index : next
   const priorBadges = achievements(previous)
   const badges = achievements(game).filter((a, i) => a.earned && !priorBadges[i].earned)
-  const words = reportWords(index, records, game.course)
+  const words = reportWords(index, records, game)
   const priorText = previous.history
     .flatMap((entry) => [
       entry.prompt,
@@ -332,10 +387,8 @@ function Summary({ index, game, previous, records, replay, audio, onClose, onLea
       entry.assessment?.suggestion ?? '',
     ])
     .join(' ')
-    .toLowerCase()
-  const fresh = words.filter(
-    (word) => !previous.words[word.id] && !priorText.includes(word.ml) && !priorText.includes(word.roman),
-  )
+  const known = mentionedIn(priorText)
+  const fresh = words.filter(word => !previous.words[word.id] && !known(word))
   const xp = game.xp - previous.xp
   const coins = game.coins - previous.coins
   const ta = game.language === 'ta'
@@ -349,7 +402,9 @@ function Summary({ index, game, previous, records, replay, audio, onClose, onLea
           </small>
           <h2>{mission.title}</h2>
           <p>
-            Great work, {game.name}! You completed all {mission.turns.length} steps.
+            Great work, {game.name}! {inStory(game, index) && index === 5
+              ? 'You negotiated a ride, explained the order, paid at the counter, caught the bus, shopped, ordered a meal and asked for directions.'
+              : 'You completed all ' + mission.turns.length + ' steps.'}
           </p>
           <div className="kc-bounty">
             {xp > 0 || coins > 0 ? (
@@ -452,7 +507,11 @@ function Summary({ index, game, previous, records, replay, audio, onClose, onLea
               </div>
             </>
           )}
+          {inStory(game,index) && <div className="ka-opportunities">
+            {chapterGames[cityRoute.indexOf(index)].map(id=><ActivityLink key={id} id={id}/>)}
+          </div>}
           <small>Up next</small>
+          {next >= 0 && inStory(game, next) && <p>{storyLead(game.course, next)}</p>}
           {onLearn && (
             <button className="kc-plain" onClick={() => onLearn(lesson)}>
               Lesson · {units[lesson].title}
@@ -469,6 +528,10 @@ function Summary({ index, game, previous, records, replay, audio, onClose, onLea
         </section>
       </div>
       <div className="kc-feedback-actions">
+        {inStory(game, index) && index === 2 && (
+          <ToolButton tab={2} className="kc-diary" label="Add a diary note"
+            help={{ mission: index, step: 0, purpose: 'diary' }} />
+        )}
         <button onClick={replay}>
           <RotateCcw />
           Replay conversation
@@ -481,47 +544,14 @@ function Summary({ index, game, previous, records, replay, audio, onClose, onLea
   )
 }
 
-function Portrait({ index, course }: { index: number; course: Course }) {
-  const longHair = [2, 4, 6].includes(index)
-  const shirt = (course === 'ta'
-    ? ['#da5132', '#b48758', '#128779', '#528ab0', '#30547f', '#fff2d6', '#977ac4', '#337c82']
-    : ['#51b294', '#dd9346', '#cf555d', '#528ab0', '#419e9f', '#e67742', '#977ac4', '#de7b68']
-  )[index]
-  return (
-    <svg className="kc-portrait" aria-hidden="true" viewBox="0 0 64 64">
-      <rect width="64" height="64" fill="#ffdb8b" />
-      {longHair && <ellipse cx="32" cy="33" rx="23" ry="28" fill="#291d22" />}
-      <path fill={shirt} d="M3 68Q3 45 32 45T61 68" />
-      <path fill="#935033" d="M25 36H39V49Q32 57 25 49Z" />
-      <g fill={index % 3 === 1 ? '#af613c' : '#c27a4f'}>
-        <ellipse cx="13" cy="30" rx="4" ry="6" />
-        <ellipse cx="51" cy="30" rx="4" ry="6" />
-        <rect x="13" y="9" width="38" height="38" rx="16" />
-      </g>
-      <g fill="#291d22">
-        <path d="M13 29Q7 23 12 14C17 5 26 3 34 6C47 2 58 14 51 29Q50 17 44 15C33 21 23 20 18 18Z" />
-        <ellipse cx="23" cy="29" rx="2" ry="3" />
-        <ellipse cx="41" cy="29" rx="2" ry="3" />
-        {!longHair && index !== 7 && <path d="M19 38Q27 31 32 34Q37 31 45 38Q37 40 32 37Q27 40 19 38" />}
-      </g>
-      <path d="M28 40Q32 44 36 40" fill="none" stroke="#6c3529" strokeWidth="1.6" strokeLinecap="round" />
-      {longHair && (
-        <g fill="#ffe28e">
-          <circle cx="12" cy="36" r="2.5" />
-          <circle cx="52" cy="36" r="2.5" />
-        </g>
-      )}
-    </svg>
-  )
-}
-
 function resume(game: Game, index: number, step: number) {
-  const missions = missionsFor(game.course)
+  const missions = routeMissions(game)
   const recent: Result[] = []
   if (!step) return recent
   for (let i = game.history.length - 1; i >= 0; i--) {
     const entry = game.history[i]
-    if (entry.mission !== index || entry.source !== 'conversation' || entry.step === undefined) continue
+    if (entry.mission !== index || entry.source !== 'conversation' || entry.step === undefined ||
+        !!entry.story !== inStory(game, index)) continue
     if (entry.finished || entry.step > step) break
     const turns = missions[index].turns
     const response =
@@ -547,11 +577,14 @@ function Dialogue({
   onRetryVoice,
 }: Props) {
   const { language, difficulty, live, course } = game
-  const mission = missionsFor(course)[index]
+  const mission = routeMissions(game)[index]
+  const story = inStory(game, index)
+  const paper = story ? storyPapers(course)[index] : undefined
   const languageName = destinations[course].name
   const step = game.steps[index]
   const turn = mission.turns[step]
   const audio = useStudyAudio(live, index, course)
+  const service = useVoiceStatus()
   const [previous, setPrevious] = useState(game)
   const [records, setRecords] = useState(() => resume(game, index, step))
   const [prompt, setPrompt] = useState<Line>(() => {
@@ -583,8 +616,12 @@ function Dialogue({
   const recording = phase === 'Recording'
   const busy = !!phase || !!pending
   const last = step + 1 === mission.turns.length
-  const showExample = beginner || (guided ? hint : spent)
-  const words = unitsFor(course)[index].words.filter((w) => w.example === turn.owner || w.example === turn.reply)
+  const turnLabel = `Conversation — Turn ${step + 1} of ${mission.turns.length}`
+  const independent = story && (index !== 1 || records.at(-1)?.entry.passed === false)
+  const showExample = (beginner && !independent) || (beginner || guided ? hint : spent)
+  const dialogue = mentionedIn(prompt.ml + ' ' + turn.reply.ml)
+  const cards = story ? vocabularyFor(course) : unitsFor(course)[index].words
+  const words = cards.filter(w => w.example === turn.owner || w.example === turn.reply || (story && dialogue(w)))
   const saved = words.every((w) => game.words[w.id])
   const speaking = !!audio.playing && audio.playbackStarted
   const failedAudio = !!audio.message && !audio.playing && !audio.muted
@@ -640,13 +677,16 @@ function Dialogue({
     advice.current = request
     setTip('Kili is thinking…')
     try {
-      const result = await getTip(index, step, request.signal, language, course)
+      // The authored retry cues are English. Keep the tutor for Tamil coaching.
+      const result = story && language === 'en' && answer && !answer.entry.passed
+        ? await retryHint(course, index, step, request.signal, story)
+        : await getTip(index, step, request.signal, language, course, story)
       if (!request.signal.aborted) {
         cue('hint')
         setTip(result)
       }
-    } catch {
-      if (!request.signal.aborted) setTip('Kili is unavailable. Practice tip · ' + turn.tip)
+    } catch (cause) {
+      if (!request.signal.aborted) setTip(voiceIssue(cause, 'Kili is unavailable.') + ' Practice tip · ' + turn.tip)
     } finally {
       if (!request.signal.aborted) advice.current = null
     }
@@ -672,7 +712,7 @@ function Dialogue({
     const interrupt = () => {
       if (!document.hidden || !operation.current) return
       cancel()
-      setError(unclear)
+      setError('Practice paused when you left this tab. Your draft is here. Try again when ready.')
     }
     document.addEventListener('visibilitychange', interrupt)
     return () => {
@@ -690,7 +730,7 @@ function Dialogue({
   }, [error, failedAudio, recording])
 
   async function run(record: boolean) {
-    if (operation.current || busy || (record && (audio.playing || !live))) return
+    if (operation.current || busy || (record && !live)) return
     const issue = record ? '' : replyIssue(text, course)
     if (issue) {
       setError(issue)
@@ -705,8 +745,7 @@ function Dialogue({
     try {
       if (record) {
         setTextOnly(false)
-        setTranscript('')
-        setText('')
+        // Replace the current draft only once the new transcript is usable.
         setLevels(Array(32).fill(0))
         setPhase('Requesting microphone')
         const clip = await capture(
@@ -716,6 +755,7 @@ function Dialogue({
             setPhase('Recording')
           },
           (level) => setLevels((samples) => [...samples.slice(-31), level]),
+          () => setPhase('Preparing recording'),
         )
         if (signal.aborted) return
         setPhase('Processing your speech')
@@ -728,7 +768,7 @@ function Dialogue({
         const history = records
           .slice(-4)
           .map(({ entry, response }) => ({ learner: entry.reply, biju: response.ml }))
-        const result = await evaluate(index, step, text.trim(), history, signal, difficulty, course)
+        const result = await evaluate(index, step, text.trim(), history, signal, difficulty, course, story)
         if (signal.aborted) return
         if (textOnly) {
           assess(text.trim(), result)
@@ -740,7 +780,7 @@ function Dialogue({
         assess(text.trim())
       }
     } catch (cause) {
-      if (!signal.aborted) setError(record ? unclear : cause instanceof Error ? cause.message : unavailable)
+      if (!signal.aborted) setError(record ? recordingIssue(cause) : voiceIssue(cause, unavailable))
     } finally {
       if (!signal.aborted) {
         operation.current = null
@@ -783,6 +823,7 @@ function Dialogue({
       score: result?.score,
       ratings: result?.ratings,
       source: 'conversation',
+      story,
       step,
       transcript: transcript || undefined,
       assessment: result,
@@ -805,7 +846,7 @@ function Dialogue({
       onComplete()
       return
     }
-    if (next) update((g) => ({ ...g, steps: g.steps.map((v, i) => (i === index ? step + 1 : v)) }))
+    if (next) update((g) => continueTurn(g, index, step))
     // Retain the tutor's actual question when moving on, and its clarification
     // on an incomplete turn. A voluntary retry uses the original prompt.
     if (next || !answer.entry.passed) setPrompt(answer.response)
@@ -823,13 +864,17 @@ function Dialogue({
     setError('')
     setTranscript('')
     setPrompt(turn.owner)
-    update((g) => ({ ...g, live: false }))
+    service.offline()
   }
 
   function typing() {
     cancel()
     setError('')
     setTextOnly(true)
+    if (pending) {
+      assess(text.trim(), pending)
+      return
+    }
     requestAnimationFrame(() => field.current?.focus())
   }
 
@@ -859,6 +904,7 @@ function Dialogue({
         onClose()
       }}
       onPointerDown={() => window.clearTimeout(intro.current)}
+      onKeyDown={() => window.clearTimeout(intro.current)}
     >
       {finished ? (
         <Summary
@@ -915,17 +961,18 @@ function Dialogue({
               <X />
             </button>
           </div>
-          <div className="kc-strip">
+          <div className={story ? 'kc-strip kc-story' : 'kc-strip'}>
+            {story && <b className="kc-level">City Story — Level {routeFor(game).indexOf(index) + 1} of {storyCount}</b>}
             <span>
               <Flag />
               {mission.title}
             </span>
             <strong>{turn.goal}</strong>
-            <div className="kc-steps" aria-label={`Step ${step + 1} of ${mission.turns.length}`}>
+            <div className="kc-steps" aria-label={story ? turnLabel : `Step ${step + 1} of ${mission.turns.length}`}>
               {mission.turns.map((t, i) => (
                 <i key={t.goal} className={i === step ? 'here' : i < step ? 'past' : ''} />
               ))}
-              {step + 1}/{mission.turns.length}
+              {story ? turnLabel : `${step + 1}/${mission.turns.length}`}
             </div>
           </div>
           {answer ? (
@@ -943,10 +990,19 @@ function Dialogue({
             />
           ) : (
             <>
+              {story && (step === 0 || index === 0) && <div className="kc-chapter">
+                {step === 0 && <span>{storyLead(course, index)}</span>}
+                {index === 0 && <ToolButton tab={1} disabled={busy} className="kc-paper"
+                  label="Recall order slip"
+                  help={{ mission: index, step, purpose: 'paper' }} />}
+              </div>}
+              {paper && <StoryDocument key={step} paper={paper} mission={index} step={step} course={course} busy={busy} />}
               <div className="kc-lines">
                 <section className="kc-npc">
-                  <div className="kc-row">
+                  <div className="kc-row kc-prompt-title">
                     <small>{mission.npc} says</small>
+                    <ToolButton tab={0} seed={prompt.ml} className="kc-plain" label="What does this mean?"
+                      disabled={busy} help={{ mission: index, step, purpose: 'meaning' }} />
                     <div className="kc-row">
                       {!beginner && (
                         <button
@@ -976,7 +1032,11 @@ function Dialogue({
                   <Listen audio={audio} text={prompt.ml} disabled={busy} />
                 </section>
                 <section className="kc-you">
-                  <small>{showExample ? 'Your turn · suggested reply' : 'Your turn'}</small>
+                  <div className="kc-row kc-prompt-title">
+                    <small>{showExample ? 'Your turn · suggested reply' : 'Your turn'}</small>
+                    <ToolButton tab={0} label="How do I say this?" disabled={busy} className="kc-say"
+                      help={{ mission: index, step, purpose: 'reply' }} />
+                  </div>
                   {(showExample || guided) && (
                     <p lang={language} className="kc-meaning">
                       {turn.reply[language]}
@@ -995,13 +1055,22 @@ function Dialogue({
                             cancel()
                             setError('')
                             setTranscript('')
-                            if (live) setText(turn.reply.ml)
-                            else assess(turn.reply.ml)
+                            setText(turn.reply.ml)
+                            field.current?.focus()
                           }}
                         >
                           Use example <ArrowRight />
                         </button>
                       </div>
+                    </>
+                  ) : beginner && independent ? (
+                    <>
+                      <p>{index === 0 && step < 2
+                        ? 'Recall the team’s order. Check the slip if you need it.'
+                        : paper && step === 0 ? paper.question : 'Try answering in your own words.'}</p>
+                      <button className="kc-example" disabled={busy} onClick={() => setHint(true)}>
+                        <Lightbulb /> Reveal reply
+                      </button>
                     </>
                   ) : guided ? (
                     <>
@@ -1037,7 +1106,8 @@ function Dialogue({
                 <div className="kc-stage">
                   <Kili size={65} mood={mood} scarf={game.scarf} flower={game.accessory === 'bloom'} />
                   <div>
-                    <strong role="status">{error || (failedAudio ? audio.message : status)}
+                    <strong role="status">{error === unavailable && service.issue ? service.issue : error || (failedAudio ? audio.message : status)}
+                      {recording && <> · <RecordingDuration/></>}
                       {audio.muted && !phase && !error ? ' · Voice muted' : ''}
                     </strong>
                     {recording ? (
@@ -1054,7 +1124,7 @@ function Dialogue({
                             ? transcript
                               ? 'Correct the text if needed. Send it when you’re ready.'
                               : 'Record up to 15 seconds. Your text and feedback are saved. Audio stays out of your history.'
-                            : 'Voice is off. Type a reply or use an example for scripted practice.'}
+                            : 'Voice is off. Type your reply and press Send for scripted practice.'}
                       </p>
                     )}
                   </div>
@@ -1087,7 +1157,7 @@ function Dialogue({
                         <button
                           type="button"
                           className={recording ? 'kc-stop' : 'kc-mic'}
-                          disabled={!!audio.playing || (busy && !recording)}
+                          disabled={busy && !recording}
                           onClick={() => (recording ? stopMic.current?.() : void run(true))}
                         >
                           {recording ? (
@@ -1113,7 +1183,10 @@ function Dialogue({
                         disabled={busy}
                       />
                       {busy ? (
-                        <button type="button" onClick={cancel}>
+                        <button type="button" onClick={(event) => {
+                          event.preventDefault()
+                          cancel()
+                        }}>
                           Cancel
                         </button>
                       ) : (
@@ -1175,6 +1248,8 @@ function Dialogue({
                 Ask Kili
               </button>
             )}
+            {!answer && <ToolButton tab={2} disabled={busy} label="Useful phrases" className="kc-plain"
+              help={{ mission: index, step, purpose: 'phrases' }} />}
             {!!records.length && (
               <details>
                 <summary>Conversation history ({records.length})</summary>

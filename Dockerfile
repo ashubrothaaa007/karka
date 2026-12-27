@@ -1,12 +1,14 @@
 FROM node:24-bookworm-slim AS build
 WORKDIR /app
-COPY package.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN corepack enable && pnpm install --frozen-lockfile
 COPY tsconfig.json vite.config.ts index.html ./
+COPY scripts/agent-sdk.ts scripts/
 COPY public/ public/
 COPY src/ src/
 COPY supabase/functions/tea/contract.ts supabase/functions/tea/missions.ts supabase/functions/tea/tamilMissions.ts supabase/functions/tea/languages.ts supabase/functions/tea/
 COPY supabase/functions/tea/packs/ supabase/functions/tea/packs/
+COPY supabase/functions/tea/kili.ts supabase/functions/tea/assistance.ts supabase/functions/tea/story.ts supabase/functions/tea/storyData.ts supabase/functions/tea/
 RUN pnpm run build
 
 FROM nginxinc/nginx-unprivileged:stable-alpine

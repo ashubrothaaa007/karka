@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import gateway from '../api/tea'
-import { createHandler } from '../supabase/functions/tea/server'
+
+// Exercise the complete provisioned path against fake services.
+vi.mock('../supabase/functions/tea/release', () => ({ paidLessonsReleased: true }))
+import { createHandler } from './offline-edge'
 import { maxBytes, validateAssessment, weights } from '../supabase/functions/tea/contract'
 import { missions } from '../supabase/functions/tea/missions'
 import { encodeWave } from '../src/services/recording'
@@ -187,6 +190,19 @@ test('a cancelled guest request cannot start a provider operation', async () => 
   const res = await gateway.fetch(req)
   expect(res.status).toBe(504)
   expect(network).not.toHaveBeenCalled()
+})
+
+test('a classic Edge response cannot answer a connected mission at the same NPC', async () => {
+  const input = { action: 'tip', mission: 0, step: 0, target: 'ta', story: true }
+  const send = (payload: object) => gateway.fetch(request(JSON.stringify(payload)))
+  for (const story of ['true', 1, null]) expect((await send({ ...input, story })).status).toBe(400)
+  expect(network).not.toHaveBeenCalled()
+  network.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(Response.json({ tip: 'One tea.' }))
+  expect((await send(input)).status).toBe(502)
+  network.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(Response.json({ tip: 'Check the number.', story: true, debug: token }))
+  expect(await (await send(input)).json()).toEqual({ tip: 'Check the number.', story: true })
 })
 
 test('never relays error detail, untrusted response fields or invalid assessments', async () => {

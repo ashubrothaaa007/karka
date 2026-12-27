@@ -47,6 +47,7 @@ test('switching destinations replaces geometry and removes old traffic and light
   // browser canvas paint operations replaced for the Node test runner.
   const noop = () => {}
   const ctx = {
+    createLinearGradient: () => ({ addColorStop: noop }),
     save: noop, restore: noop, fillRect: noop, strokeRect: noop, translate: noop, scale: noop,
     rotate: noop, fillText: noop, beginPath: noop, moveTo: noop, lineTo: noop, fill: noop,
     arc: noop, bezierCurveTo: noop, stroke: noop, createRadialGradient: () => ({ addColorStop: noop }),
@@ -64,7 +65,7 @@ test('switching destinations replaces geometry and removes old traffic and light
       let count = 0
       scene.traverse(obj => {
         if (obj instanceof Mesh) {
-          obj.geometry.computeBoundingSphere()
+          if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere()
           expect(Number.isFinite(obj.geometry.boundingSphere.radius)).toBe(true)
           count += obj.geometry.attributes.position.count
         }

@@ -1,22 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Cloud, Download, RefreshCw, Upload } from 'lucide-react'
-import { createClient, type User } from '@supabase/supabase-js'
+import type { User } from '@supabase/supabase-js'
+import { client } from '../services/cloud'
 import { courses } from '../data/destinations'
-import { switchCourse, upgradeGame, type Game } from '../services/game'
+import { completedStops, switchCourse, upgradeGame, type CourseProgress, type Game } from '../services/game'
 import type { StudyProps } from '../services/study'
 
-const client = createClient(
-  import.meta.env.VITE_SUPABASE_URL,
-  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-  {
-    auth: { flowType: 'pkce' },
-  },
-)
 const table = 'karka_progress'
 const fields = 'user_id, snapshot, revision, saved_at'
 
 function total(game: Game, field: 'history' | 'completed') {
-  return Object.values(game.parked).reduce((sum, course) => sum + course[field].length, game[field].length)
+  const count = (g: CourseProgress) => field === 'completed' ? completedStops(g) : g.history.length
+  return Object.values(game.parked).reduce((sum, course) => sum + count(course), count(game))
 }
 
 type Save = { user_id: string; revision: number; saved_at: string; snapshot: { version: number; game: Game } }

@@ -1,0 +1,5 @@
+# KARKA uses the browser SDK. The host supplies Node, and the browser supplies audio.
+overrides:
+  '@sarvam/voice-agents-sdk>node': '-'
+  '@sarvam/voice-agents-sdk>node-record-lpcm16': '-'
+  '@sarvam/voice-agents-sdk>speaker': '-'

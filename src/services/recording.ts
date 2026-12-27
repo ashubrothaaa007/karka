@@ -33,6 +33,7 @@ function stopTracks(stream: MediaStream) {
 // creating a recorder, even if its original card/dialog has already unmounted.
 function requestInput(signal: AbortSignal) {
   return new Promise<MediaStream>((resolve, reject) => {
+    signal.throwIfAborted()
     const abort = () => reject(signal.reason)
     signal.addEventListener('abort', abort, { once: true })
     const input = navigator.mediaDevices.getUserMedia({
@@ -45,14 +46,36 @@ function requestInput(signal: AbortSignal) {
   })
 }
 
+async function decode(recording: Blob, signal: AbortSignal) {
+  if (!recording.size) throw Error('No clear speech.')
+  if (recording.size > 4_000_000) throw new DOMException('Recording too large.', 'EncodingError')
+  try {
+    const decoder = new OfflineAudioContext(1, 1, sampleRate)
+    const data = await recording.arrayBuffer()
+    signal.throwIfAborted()
+    const decoded = await decoder.decodeAudioData(data)
+    signal.throwIfAborted()
+    const samples = decoded.getChannelData(0)
+    let audible = 0
+    for (const value of samples) if (Math.abs(value) > .0031 && ++audible >= sampleRate * .01) break
+    if (samples.length < sampleRate * .2 || audible < sampleRate * .01) throw Error('No clear speech.')
+    return encodeWave(samples)
+  } catch (cause) {
+    signal.throwIfAborted()
+    if (cause instanceof Error && cause.message === 'No clear speech.') throw cause
+    throw new DOMException('Recording could not be decoded.', 'EncodingError')
+  }
+}
+
 export async function capture(
   parent: AbortSignal,
   onStart: (stop: () => void) => void,
   onLevel: (level: number) => void,
+  onStop?: () => void,
 ) {
   parent.throwIfAborted()
-  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
-    throw Error('Recording is unavailable here. Use a secure browser or type your reply.')
+  if (typeof window === 'undefined' || !navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
+    throw new DOMException('Recording is unavailable here. Use a secure browser or type your reply.', 'NotSupportedError')
   const controller = new AbortController()
   const signal = AbortSignal.any([parent, controller.signal])
   const release = startRecording(() => controller.abort())
@@ -62,10 +85,9 @@ export async function capture(
   let meter: AnalyserNode | undefined
   let source: MediaStreamAudioSourceNode | undefined
   let interrupt: (() => void) | undefined
-  // Bound stalled permission requests or a browser that never emits onstop.
-  const watchdog = setTimeout(() => controller.abort(), 90_000)
-  function cleanup() {
-    clearTimeout(watchdog)
+  const timeout = () => controller.abort(new DOMException('Recording timed out.', 'TimeoutError'))
+  let watchdog = setTimeout(timeout, 60_000)
+  function releaseMic() {
     clearTimeout(timer)
     if (frame) cancelAnimationFrame(frame)
     frame = 0
@@ -73,10 +95,7 @@ export async function capture(
     meter?.disconnect()
     meter = source = undefined
     if (stream) {
-      if (interrupt) {
-        signal.removeEventListener('abort', interrupt)
-        for (const track of stream.getAudioTracks()) track.removeEventListener('ended', interrupt)
-      }
+      if (interrupt) for (const track of stream.getAudioTracks()) track.removeEventListener('ended', interrupt)
       stopTracks(stream)
       stream = undefined
     }
@@ -84,6 +103,7 @@ export async function capture(
   }
   try {
     stream = await requestInput(signal)
+    clearTimeout(watchdog)
     signal.throwIfAborted()
     const recorder = new MediaRecorder(stream)
     const context = getVoiceContext()
@@ -112,37 +132,50 @@ export async function capture(
     const tracks = stream.getAudioTracks()
     const recording = await new Promise<Blob>((resolve, reject) => {
       const chunks: Blob[] = []
+      let stopping = false
       const stop = () => {
+        if (stopping) return
+        stopping = true
+        // Do not leave the input live while waiting for a browser's final
+        // dataavailable / stop events. Some devices never deliver those events.
+        watchdog = setTimeout(timeout, 5000)
         try { if (recorder.state !== 'inactive') recorder.stop() }
         catch { reject(Error('Recording failed.')) }
+        finally {
+          releaseMic()
+          if (!signal.aborted) onStop?.()
+        }
       }
       interrupt = () => {
-        reject(Error('Recording interrupted.'))
+        reject(signal.reason?.name === 'TimeoutError' ? signal.reason
+          : new DOMException('Recording interrupted.', 'AbortError'))
         stop()
-        cleanup()
       }
       tracks.forEach(track => track.addEventListener('ended', interrupt!, { once: true }))
       recorder.ondataavailable = event => chunks.push(event.data)
       recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType }))
-      recorder.onerror = () => reject(Error('Recording failed.'))
+      recorder.onerror = () => reject(new DOMException('Recording failed.', 'EncodingError'))
       recorder.start()
       signal.addEventListener('abort', interrupt, { once: true })
       timer = setTimeout(stop, maxAudioSeconds * 1000)
       measure()
       onStart(stop)
     })
-    cleanup()
+    releaseMic()
+    clearTimeout(watchdog)
     signal.throwIfAborted()
-    if (!recording.size || recording.size > 4_000_000) throw Error('Recording failed.')
-    const decoder = new OfflineAudioContext(1, 1, sampleRate)
-    const decoded = await decoder.decodeAudioData(await recording.arrayBuffer())
-    signal.throwIfAborted()
-    const samples = decoded.getChannelData(0)
-    let audible = 0
-    for (const value of samples) if (Math.abs(value) > .0031 && ++audible >= sampleRate * .01) break
-    if (samples.length < sampleRate * .2 || audible < sampleRate * .01) throw Error('No clear speech.')
-    return encodeWave(samples)
+    if (interrupt) signal.removeEventListener('abort', interrupt)
+    watchdog = setTimeout(timeout, 10_000)
+    // OfflineAudioContext has no cancellation API. Abandon stalled decoding
+    // immediately on a cancelled turn. Late samples stay local and are ignored.
+    return await new Promise<Blob>((resolve, reject) => {
+      interrupt = () => reject(signal.reason)
+      signal.addEventListener('abort', interrupt, { once: true })
+      decode(recording, signal).then(resolve, reject)
+    })
   } finally {
-    cleanup()
+    clearTimeout(watchdog)
+    if (interrupt) signal.removeEventListener('abort', interrupt)
+    releaseMic()
   }
 }

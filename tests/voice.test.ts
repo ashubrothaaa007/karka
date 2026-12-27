@@ -1,8 +1,8 @@
 import { expect, test, vi } from 'vitest'
 import { capture, encodeWave } from '../src/services/recording'
-import { synthesize, transcribe, unclear } from '../src/services/voice'
+import { recordingIssue, synthesize, transcribe, unclear, unavailable } from '../src/services/voice'
 import { maxBytes, meetsGoal, parseAnswer, sampleRate } from '../supabase/functions/tea/contract'
-import { createHandler } from '../supabase/functions/tea/server'
+import { createHandler } from './offline-edge'
 
 const gatewayToken = 'x'.repeat(40)
 const apiKey = 'fixture-only'
@@ -60,7 +60,13 @@ test('microphone denial, abort while waiting for permission and broken codecs re
     const permission = new AbortController()
     const onStart = vi.fn()
     const recording = () => capture(permission.signal, onStart, vi.fn())
-    await expect(recording()).rejects.toThrow('Denied')
+    const denied = recording()
+    await expect(denied).rejects.toThrow('Denied')
+    await expect(denied.catch(recordingIssue)).resolves.toMatch(/access was blocked/)
+    expect(recordingIssue(Error('No clear speech.'))).toBe(unclear)
+    expect(recordingIssue(Error(unavailable))).toBe(unavailable)
+    expect(recordingIssue(new DOMException('Private device details', 'NotReadableError'))).toMatch(/busy/)
+    expect(recordingIssue(Error('Private device details'))).not.toContain('Private device details')
     await expect(recording()).rejects.toThrow('Unsupported format')
     const late = recording()
     permission.abort()

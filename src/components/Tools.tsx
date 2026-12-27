@@ -3,19 +3,27 @@ import { ArrowRightLeft, Bookmark, Camera, Check, Copy, FileText, ImagePlus, Rot
 import { cancelVoice } from '../audio/focus'
 import { courses, destinations, type Course } from '../data/destinations'
 import { editPhrasebook, progressFor, type Game, type Update, type SavedPhrase } from '../services/game'
-import { guide, menuSample, printedMenu, readPage, studyPage, translate, validFile, validSource, unavailable } from '../services/tools'
+import {
+  guide, matchesPaper, menuSample, paperSample, printedMenu, readPage,
+  studyPage, translate, validFile, validSource, unavailable,
+} from '../services/tools'
 import { sourceLimit, type DocumentStudy, type StudyPhrase } from '../../supabase/functions/tea/contract'
 import { toolNames, toolIcons, type ToolRequest } from './ToolButton'
 import { AudioLines, PracticePhrase } from './PracticePhrase'
+import { Diary, Notebook } from './Diary'
 import { Kili } from './Art'
+import { inStory, routeFor, routeMissions, type Line } from '../data/missions'
+import { loadCourse } from '../data/loadCourse'
+import { relatedPhrases } from '../services/assistance'
+import { storyPapers } from '../../supabase/functions/tea/story'
 import '../styles/tools.css'
 
 type Props = {game:Game;update:Update;request:ToolRequest;close:()=>void}
 type Context = Pick<Props,'game'|'update'> & { target: Course }
 const phrase = ({native,roman,en}:StudyPhrase):SavedPhrase => ({native,roman,meaning:en})
 
-function Entry({ctx,entry,book=false,copyNative=true,gloss}: {
-  ctx:Context;entry:SavedPhrase;book?:boolean;copyNative?:boolean;gloss?:string
+function Entry({ctx,entry,book=false,copyNative=true,gloss,coaching=false}: {
+  ctx:Context;entry:SavedPhrase;book?:boolean;copyNative?:boolean;gloss?:string;coaching?:boolean
 }) {
   const {target,game,update} = ctx
   const [practice,toggle] = useState(false)
@@ -33,10 +41,10 @@ function Entry({ctx,entry,book=false,copyNative=true,gloss}: {
       {entry.roman && <i>{entry.roman}</i>}
       <p lang="en">{entry.meaning}</p>
       {gloss && gloss !== entry.meaning && <p className="ku-note">In this lesson · {gloss}</p>}
-      <AudioLines target={target} text={entry.native}/>
+      <AudioLines target={target} text={entry.native} live={!coaching || game.live}/>
     </>}
     <div className="ku-row">
-      <button onClick={()=>{ cancelVoice(); toggle(!practice) }}>{practice ? 'Back to phrase' : 'Practise'}</button>
+      {!coaching && <button onClick={()=>{ cancelVoice(); toggle(!practice) }}>{practice ? 'Back to phrase' : 'Practise'}</button>}
       <button disabled={!book && (saved || full)}
         onClick={()=>update(g=>editPhrasebook(g,target,entry,book))}>
         {saved && !book ? <Check/> : <Bookmark/>}
@@ -80,7 +88,7 @@ function useTask() {
   return {run, stop, busy:!!busy, status}
 }
 
-function Translator({ctx,seed}: {ctx:Context;seed?:string}) {
+function Translator({ctx,seed,coaching=false}: {ctx:Context;seed?:string;coaching?:boolean}) {
   const {target} = ctx
   const [value,set] = useState(seed ?? '')
   const [english,flip] = useState(!seed)
@@ -121,7 +129,8 @@ function Translator({ctx,seed}: {ctx:Context;seed?:string}) {
     </div>
     {status}
     {result && <>
-      <Entry ctx={ctx} entry={result.entry} gloss={result.gloss} copyNative={english}/>
+      <Entry ctx={ctx} entry={result.entry} gloss={result.gloss} copyNative={english} coaching={coaching}/>
+      {coaching && !result.entry.roman && <small>No verified reading for this wording. Listen or compare the course example.</small>}
       {!english && <details><summary>Hear English translation</summary>
         <AudioLines target="en" text={result.entry.meaning}/></details>}
     </>}
@@ -232,7 +241,7 @@ function Scanner({ctx}: {ctx:Context}) {
       {!notice && <>
         <label className="ku-consent">
           <input type="checkbox" checked={consent} onChange={e=>allow(e.target.checked)} disabled={busy || !!ticket}/>
-          <span>Send this page to Sarvam for reading and learning. Sarvam retains document jobs for 8 days.
+          <span>Send this page to Sarvam for reading and learning. Sarvam keeps documents and results for 45 days by default.
           KARKA saves only phrases you choose. Remove personal details and embedded metadata, including photo location, first.</span>
         </label>
         <button className="ku-cta" disabled={!consent || busy} onClick={scan}>{ticket?'Check scan':'Scan page'}</button>
@@ -263,12 +272,161 @@ function Scanner({ctx}: {ctx:Context}) {
   </section>
 }
 
+function CoursePhrases({ctx,help}: {ctx:Context;help?:ToolRequest['help']}) {
+  const {game,target}=ctx
+  const course=progressFor(game,target)
+  const mission=help?.mission ?? course.target
+  const step=help?.step ?? course.steps[mission]
+  const [lines,show]=useState<Line[]>()
+  const {run,busy,status}=useTask()
+  const fetchLines=()=>run('Finding phrases…',async signal=>{
+    await loadCourse(target)
+    signal.throwIfAborted()
+    const found=await relatedPhrases(target,mission,step,signal,inStory(course,mission))
+    signal.throwIfAborted()
+    show(found)
+  })
+  useEffect(()=>{
+    if (!help) return
+    const timer=window.setTimeout(fetchLines,0)
+    return ()=>window.clearTimeout(timer)
+  },[])
+  return <>
+    {!lines && !busy && <button onClick={fetchLines}>Find phrases for this stop</button>}
+    {status}
+    {lines && <>
+      <p>Practise these course phrases for your visit to {routeMissions({...course,course:target})[mission].place}.</p>
+      {lines.map(line=><Entry key={line.ml} ctx={ctx} coaching={!!help}
+        entry={{native:line.ml,meaning:line.en,roman:line.roman}}/>)}
+      {!help && <button onClick={()=>{cancelVoice();show(undefined)}}>Hide suggestions</button>}
+    </>}
+  </>
+}
+
+function Paper({ctx,mission,step,paperLine}: {ctx:Context;mission:number;step:number;paperLine?:number}) {
+  const {game,target}=ctx
+  const paper=storyPapers(target)[mission===0 ? 4 : mission]!
+  const [consent,allow]=useState(false)
+  const [ticket,remember]=useState('')
+  const [text,setText]=useState('')
+  const [scanInfo,setScanInfo]=useState('')
+  const [source,select]=useState<'authored'|'reviewed'>()
+  const [line,focus]=useState(paperLine ?? (mission===4 ? step : mission===0 ? Math.min(1,step) : paper.focus))
+  const [translation,show]=useState('')
+  const [study,teach]=useState<DocumentStudy>()
+  const {run,busy,status,stop}=useTask()
+  const selected=paper.lines[line]
+  const matches=matchesPaper(text,paper)
+  const order=mission===0 ? game.adventure?.order : undefined
+  const scan=()=>run('Reading the printed page…',async signal=>{
+    if (!consent) return
+    const image=await paperSample(target,paper)
+    signal.throwIfAborted()
+    const result=await readPage(image,target,signal,remember,ticket)
+    signal.throwIfAborted()
+    setText(result.text)
+    setScanInfo(result.truncated || result.status==='partial' ? 'Partial scan · Some words may be missing.' : 'Scan received')
+  })
+  function changeLine(index:number) {
+    stop()
+    cancelVoice()
+    focus(index)
+    show('')
+  }
+  return <section>
+    <div className="ku-paper">
+      <div><strong>{paper.title}</strong><span>{destinations[target].city} · 0{mission===0 ? 2 : routeFor(game).indexOf(mission)+1}</span></div>
+      {paper.lines.map((row,i)=><button key={row.native} lang={target} aria-pressed={line===i} disabled={busy}
+        onClick={()=>changeLine(i)}><span>0{i+1}</span>{row.native}</button>)}
+    </div>
+    <small>Printed course sample · Tap a line to highlight it.</small>
+    {order && <p>From your earlier conversation · {order.quantity} × {order.item} · {order.sugar} · {order.extra}</p>}
+    {!source && !scanInfo && <>
+      <label className="ku-consent">
+        <input type="checkbox" checked={consent} disabled={busy || !!ticket} onChange={e=>allow(e.target.checked)}/>
+        <span>Send only this sample to Sarvam for reading. Sarvam keeps documents and results for 45 days by default.</span>
+      </label>
+      <div className="ku-row">
+        <button className="ku-cta" disabled={!consent || busy} onClick={scan}>
+          <ScanLine/>{ticket?'Check scan':'Scan sample'}
+        </button>
+      </div>
+    </>}
+    {!source && scanInfo && <>
+      <p className="ku-note">{scanInfo} · Check every line against the print before continuing.</p>
+      <label>Extracted text
+        <textarea lang={target} value={text} maxLength={sourceLimit} onChange={e=>setText(e.target.value)}/>
+      </label>
+      {!matches && <p role="status">Something differs. Correct the words and amounts or use the offline reading.</p>}
+      <button className="ku-cta" disabled={!matches} onClick={()=>select('reviewed')}>Confirm reviewed text</button>
+    </>}
+    {status}
+    {!source && <button onClick={()=>{stop();select('authored')}}>Use offline reading</button>}
+    {!!source && <>
+      <small>{source==='reviewed' ? 'Reviewed scan · Matched to the print' : 'Offline practice · Authored reading'}</small>
+      <article className="ku-entry">
+        <b lang={target}>{selected.native}</b>
+        <i>{selected.roman}</i>
+        <p>Course meaning · {selected.meaning}</p>
+        <AudioLines key={line} live={game.live} target={target} text={selected.native}/>
+        <button disabled={busy || !!translation} onClick={()=>run('Translating…',async signal=>{
+          const meaning=await translate(selected.native,target,'toEnglish',signal)
+          signal.throwIfAborted()
+          show(meaning)
+        })}>Translate highlighted line</button>
+        {translation && <p role="status">Machine translation · {translation}</p>}
+      </article>
+      <p className="ku-quiz">{selected.question ?? paper.question} Keep it in mind for your reply.</p>
+      {source==='reviewed' && !study && <button disabled={busy} onClick={()=>run('Checking vocabulary…',async signal=>{
+        const reviewed=text.trim()
+        const meaning=await translate(reviewed,target,'toEnglish',signal)
+        signal.throwIfAborted()
+        const page=await studyPage(reviewed,meaning,target,signal)
+        signal.throwIfAborted()
+        teach(page)
+      })}>Explain words on this page</button>}
+      {study && <article className="ku-entry">
+        <small>AI vocabulary guide · Check against the print</small>
+        <p>{study.explanation}</p>
+        {study.words.map(word=><p key={word.native}><strong lang={target}>{word.native}</strong> · <i>{word.roman}</i> · {word.en}</p>)}
+      </article>}
+    </>}
+  </section>
+}
+
+function ConversationHelp({ctx,request,close}: {ctx:Context;request:ToolRequest;close:()=>void}) {
+  const {mission,step,purpose,paperLine}=request.help!
+  const scene=routeMissions(ctx.game)[mission]
+  if (purpose==='diary') return <div className="ku-body">
+    <p className="ku-note">Which expression helped you shop with {scene.npc}? Keep it for your next visit.</p>
+    <Notebook target={ctx.target}/>
+    <button className="ku-cta" onClick={close}>Back to summary</button>
+  </div>
+  const turn=scene.turns[step]
+  const reply=purpose==='reply'
+  const example=reply ? turn.reply : turn.owner
+  return <div className="ku-body">
+    {purpose==='paper' ? <Paper ctx={ctx} mission={mission} step={step} paperLine={paperLine}/> :
+      purpose==='phrases' ? <CoursePhrases ctx={ctx} help={request.help}/> : <>
+        <p>{reply ? turn.goal + '. Write your idea in English.' : 'Translate the question or edit the text to look up a word.'}</p>
+        <Translator ctx={ctx} seed={request.seed} coaching/>
+        <details>
+          <summary>{reply ? 'Compare the course example' : 'Read the original course question'}</summary>
+          <Entry ctx={ctx} coaching entry={{native:example.ml,meaning:example.en,roman:example.roman}}/>
+        </details>
+      </>}
+    <button className="ku-cta" onClick={close}>Back to {request.help?.fromKili ? 'Kili' : scene.npc}</button>
+  </div>
+}
+
 export default function Tools({game,update,request,close}: Props) {
   const ref=useRef<HTMLDialogElement>(null)
   const [tab,select]=useState(request.tab)
   const [target,language]=useState(game.course)
   const ctx={game,update,target}
   const list=progressFor(game,target).phrases ?? []
+  const help=request.help
+  const title=help ? {paper:'Read together',reply:'How do I say this?',meaning:'What does this mean?',phrases:'Useful phrases',diary:'Learning diary'}[help.purpose] : toolNames[tab]
   useEffect(()=>{
     const dialog=ref.current!
     dialog.showModal()
@@ -281,9 +439,10 @@ export default function Tools({game,update,request,close}: Props) {
   return <dialog className="ku" ref={ref} aria-label="Language tools" onCancel={e=>{e.preventDefault();close()}}>
     <header>
       <Kili size={55} scarf={game.scarf} flower={game.accessory==='bloom'}/>
-      <div><small>KILI’S LANGUAGE TOOLS</small><h2>{toolNames[tab]}</h2></div>
+      <div><small>{help ? 'ASK KILI · ' + destinations[target].name : 'KILI’S LANGUAGE TOOLS'}</small><h2>{title}</h2></div>
       <button onClick={close} aria-label="Close tools"><X/></button>
     </header>
+    {help ? <ConversationHelp ctx={ctx} request={request} close={close}/> : <>
     <nav>
       {toolNames.map((title,i)=>{
         const Icon=toolIcons[i]
@@ -298,7 +457,9 @@ export default function Tools({game,update,request,close}: Props) {
       </label>
       {tab===0 ? <Translator ctx={ctx} seed={target===game.course ? request.seed : undefined}/> : tab===1 ?
         <Scanner ctx={ctx}/> : <section>
+          <Diary target={target}/>
           <h3>{destinations[target].name} · {list.length} / 80</h3>
+          <CoursePhrases ctx={ctx}/>
           {list.length ? list.map(item=><Entry key={JSON.stringify(item)} ctx={ctx} entry={item} book/>) :
             <div className="ku-drop"><Kili size={100} mood="curious" scarf={game.scarf}/>
             <h3>Your phrasebook is ready</h3>
@@ -306,5 +467,6 @@ export default function Tools({game,update,request,close}: Props) {
             <button className="ku-cta" onClick={()=>select(0)}>Translate a phrase</button></div>}
         </section>}
     </div>
+    </>}
   </dialog>
 }

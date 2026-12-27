@@ -4,10 +4,11 @@ import assert from 'node:assert/strict'
 import { readdir } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
-const args = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']
+import { microphoneArgs } from './test-microphone.mjs'
+const args = await microphoneArgs()
 const browser = await chromium.launch({ channel: 'chrome', args }).catch(() => chromium.launch({ args }))
 const server = await createServer({
-  configFile: false,
+  configFile: false, envDir: false, envPrefix: 'KARKA_TEST_PUBLIC_ONLY_',
   optimizeDeps: { noDiscovery: true },
   server: { host: '127.0.0.1', port: 4308, open: false, hmr: false },
 })
@@ -34,7 +35,8 @@ try {
   await page.goto(url + 'sound-lab')
   await page.locator('button').click()
   const clips = (await readdir('public/audio')).filter((f) => f.endsWith('.mp3'))
-  const report = await page.evaluate(async (files) => {
+  const welcome = process.argv.find(arg => /^--welcome=(en|ta)$/.test(arg))?.slice(10)
+  const report = await page.evaluate(async ({ files, welcome }) => {
     const { Mixer } = await import('/src/audio/mixer.ts')
     const { subscribeFocus, setVoiceContext, startSpeech, getFocus } = await import('/src/audio/focus.ts')
     const { setSound, subscribeSound } = await import('/src/audio/preferences.ts')
@@ -87,7 +89,7 @@ try {
     const distant = await measure()
     car.x = 4
     const close = await measure()
-    const clip = new Audio('/audio/boat.mp3')
+    const clip = new Audio(welcome ? '/src/data/narration/chennai-intro-' + welcome + '.wav' : '/audio/boat.mp3')
     const voice = startSpeech(() => clip.pause())
     voice.attach(clip)
     await clip.play()
@@ -160,7 +162,7 @@ try {
       decodedBytes,
       sampleRate: ctx.sampleRate,
     }
-  }, clips)
+  }, { files: clips, welcome })
   console.log(report)
   const {
     left,

@@ -1,5 +1,5 @@
 import { bookshop, busStop, hotel, lots, market, shelter, station, streets, tea, type Rect } from './layout'
-import { auto } from './streets'
+import { auto, platform } from './streets'
 import { Maker, pi, type XYZ } from './townArt'
 
 export const course = 'ta'
@@ -100,6 +100,8 @@ function teaStall(a: Maker) {
       const x = i * .426 - 2.98
       a.tube([teal, coral, '#6ba6ae', gold, '#af4836'][i % 5], [x, 2.085, 2.845], .163, .432)
       a.tube(cream, [x, 2.3, 2.845], .174, .04)
+      a.box(cream, [x, 2.09, 3.007], [.164, .145, .022])
+      a.box(wood, [x, 2.107, 3.023], [.105, .025, .01])
     }
     a.box(teal, [0, .586, 3.12], [6.934, 1.17, .826])
     for (const y of [.17, .956]) a.box(cream, [0, y, 3.544], [6.91, .072, .04])
@@ -108,7 +110,7 @@ function teaStall(a: Maker) {
       a.box(cream, [.59 * i, .566, 3.586], [.209, .211, .032], [0, 0, pi / 4])
     }
     a.box(wood, [0, 1.125, 3.15], [7.15, .171, .985])
-    a.box(cream, [0, 1.224, 3.15], [7.24, .078, 1.047])
+    a.bevel(cream, [0, 1.224, 3.15], [7.24, .078, 1.047])
     // Snack case, biscuits, tumblers and the steaming boiler.
     for (const y of [1.3, 1.61, 1.929]) {
       a.box(steel, [-2.21, y, 3.2], [2.05, .049, .786])
@@ -119,14 +121,21 @@ function teaStall(a: Maker) {
     }
     for (const x of [-3.194, -1.22]) a.box(steel, [x, 1.613, 3.54], [.056, .67, .059])
     for (let i = -2; i < 7; i++) {
+      a.tube(ink, [i * .286, 1.27, 3.358], .124, .014, .84)
       a.tube(steel, [i * .286, 1.425, 3.358], .095, .329, 1.23)
+      a.tube(silver, [i * .286, 1.575, 3.358], .122, .032)
       a.tube(wood, [i * .286, 1.595, 3.358], .105, .016)
+      a.box(silver, [i * .286 - .032, 1.465, 3.459], [.028, .15, .012], [.05, 0, 0])
     }
     a.tube(ink, [2.54, 1.368, 3.28], .382, .214)
     a.tube(steel, [2.54, 1.809, 3.28], .376, .744, .93, 16)
     for (const y of [1.55, 1.989, 2.06]) a.tube(silver, [2.54, y, 3.28], .38, .04, 1, 16)
     a.tube(silver, [2.54, 2.25, 3.28], .414, .178, .36, 16)
     a.tube(ink, [2.54, 2.344, 3.28], .088, .093)
+    for (const s of sides) {
+      a.box(ink, [2.54 + s * .441, 1.92, 3.28], [.218, .069, .101])
+      a.box(wood, [2.54 + s * .503, 1.847, 3.28], [.07, .216, .096])
+    }
     a.tube(gold, [2.54, 1.655, 3.724], .057, .298, 1, 8, flat)
     a.tube(wood, [2.54, 1.639, 3.86], .058, .193)
     a.box(teal, [0, 2.742, 3.32], [8.73, .148, 1.42], [.13, 0, 0])
@@ -151,6 +160,7 @@ function teaStall(a: Maker) {
 function central(a: Maker) {
   const brick = '#bd3829'
   a.group([station.x, 0, station.z], pi, () => {
+    platform(a, brick)
     a.box(brick, [0, 2.951, -.21], [17.82, 5.902, 4.64])
     a.box(cream, [0, 3.347, -.213], [18, .155, 4.88])
     a.box(cream, [0, 5.878, -.21], [18.14, .259, 4.96])
@@ -336,6 +346,8 @@ function marketHall(a: Maker) {
       const kind = (i + 4) % 5
       a.box(i % 2 ? '#356f98' : '#b6432c', [x, .45, 2.376], [1.047, .9, 1.543])
       a.box(wood, [x, .97, 2.444], [1.085, .185, 1.503], [.295, 0, 0])
+      for (const y of [.129, .381, .649]) a.box('#dc9053', [x, y, 3.158], [1.035, .073, .034])
+      a.box('#f9dc94', [x, .849, 3.176], [1.07, .054, .063])
       for (let j = 0; j < 12; j++) {
         const bx = x + (j % 3 - 1) * .332
         const y = 1.079 + Math.floor(j / 3) * .124
@@ -459,10 +471,6 @@ function parasol(a: Maker, x: number, z: number, color: string) {
 
 export function coast(a: Maker) {
   a.box('#198eba', [73, -.127, 0], [76, .225, 186])
-  for (let j = 0; j < 99; j++) {
-    const x = 44.587 + Math.sin(j * 2.172) * 5.671
-    a.box(j % 2 ? '#b5efdc' : '#7adadc', [x, .021, (j * 11.33 % 73) - 36], [.102, .019, 1.813])
-  }
   // A red and white beacon, high balcony, lantern room and signal mast.
   a.group([35.92, 0, -29.5], -pi / 2, () => {
     a.box(cream, [0, 1.027, 0], [4.47, 2.054, 3.754])
@@ -501,6 +509,7 @@ export function boats(a: Maker) {
   for (const [i, z] of [-28, -18, -4, 7, 16, 31].entries()) {
     const c = [coral, gold, '#207397'][i % 3]
     a.group([41.7 + (i * 7 % 5) * 2.874, 0, z], i % 2 ? .532 : -.277, () => {
+      a.hull(1.76, 5.19)
       a.box(c, [0, .236, 0], [1.761, .643, 4.494])
       a.box(cream, [0, .61, 0], [1.81, .164, 4.633])
       a.box(ink, [0, .701, 0], [1.481, .049, 4.178])
@@ -513,6 +522,4 @@ export function boats(a: Maker) {
       a.facet(c, [[0, 2.766, -1.49], [0, 2.195, -1.49], [0, 2.381, -.403]], true)
     })
   }
-  for (let j = 0; j < 21; j++)
-    a.box('#fff7d7', [37.609 + Math.cos(j * 2.12) * .459, .039, j * 3.22 - 32], [.183, .037, 2.392])
 }

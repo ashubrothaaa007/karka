@@ -75,6 +75,8 @@ try {
     page.setDefaultTimeout(30000)
     page.on('pageerror', e => errors.push(e.message))
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0, 160)) })
+    const heap = process.argv.includes('--heap') && await context.newCDPSession(page)
+    if (heap) await heap.send('Performance.enable')
     const touch = mobile && await context.newCDPSession(page)
     const gesture = (type, x = 0, y = 0) => touch.send('Input.dispatchTouchEvent', {
       type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 0 }],
@@ -129,6 +131,12 @@ try {
         await click('Start exploring')
       }
       await ready(id)
+      if (first || await page.locator('.k-city-goal').count()) {
+        if (!(await btn('Missions').isVisible())) await click('Open menu')
+        await click('Missions')
+        await click('Original route')
+        await btn('Current mission').waitFor()
+      }
     }
     const saved = new Map()
     let active = 'welcome'
@@ -213,6 +221,7 @@ try {
         assert.match(await lines.locator('.kc-you b').innerText(), script)
         await snap(id + '-conversation')
         await click('Use example')
+        await click('Send reply')
         await click('Continue conversation')
         await page.waitForFunction(() => JSON.parse(localStorage.getItem('karka:city:v2')).steps[0] === 1)
         await click('Leave conversation')
@@ -235,6 +244,12 @@ try {
         assert.match(progress.history[0].prompt, script)
         assert(Object.keys(progress.path).length)
         saved.set(id, progress)
+        if (heap) {
+          await heap.send('HeapProfiler.collectGarbage')
+          const {metrics} = await heap.send('Performance.getMetrics')
+          const used = metrics.find(m => m.name === 'JSHeapUsedSize')
+          console.log('Heap MiB', mode, id, Math.round(used.value / 104857.6) / 10)
+        }
         assert.deepEqual(errors, [])
         console.log('PASS', mode, d.city, 'WebGL, native signs & font, movement, NPC and lesson', Date.now() - started, 'ms')
       }

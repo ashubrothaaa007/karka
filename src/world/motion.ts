@@ -52,11 +52,19 @@ export function slide(p: Point, x: number, z: number, pad = radius, traffic = tr
     }
   }
 }
+type Walk = { target: number; path: Point[]; waiting: number; facePath: boolean }
 export function controls() {
-  return { keys: new Set<string>(), side: 0, forward: 0, sprint: false, jump: false, dx: 0, dy: 0 }
+  return { keys: new Set<string>(), side: 0, forward: 0, sprint: false, jump: false, dx: 0, dy: 0, walk: null as Walk | null }
 }
 export type Input = ReturnType<typeof controls>
+export function walkWithKili(input: Input, player: Point, target: number, facePath: boolean) {
+  release(input)
+  if (spots[target] && nearby(player) !== target) {
+    input.walk = { target, path: pathTo(player, spots[target], .53), waiting: 0, facePath }
+  }
+}
 export function release(input: Input) {
+  input.walk = null
   input.keys.clear()
   input.jump = input.sprint = false
   input.dx = input.dy = input.forward = input.side = 0
@@ -70,20 +78,33 @@ export function advance(p: Actor, input: Input, delta: number) {
   const pressed = (a: string, b: string) => Number(input.keys.has(a) || input.keys.has(b))
   const f = pressed('KeyW', 'ArrowUp') - pressed('KeyS', 'ArrowDown') + input.forward
   const s = pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft') + input.side
+  // Follow the same route as the map, on foot, until the normal Talk prompt.
+  // Manual input always takes priority. Menus and loss of focus call release().
+  if (input.walk && (s || f || input.jump || input.dx || input.dy || nearby(p) === input.walk.target))
+    input.walk = null
+  const walk = input.walk
+  if (walk && walk.path.length > 1 && distance(p,walk.path[0]) < .12) walk.path.shift()
   p.yaw -= input.dx * 0.005
   p.pitch = clamp(p.pitch + input.dy * 0.0035, 0.035, 0.98)
   input.dx = input.dy = 0
-  const moving = Math.hypot(f, s)
+  const moving = walk ? 1 : Math.hypot(f, s)
   const running = input.sprint || pressed('ShiftLeft', 'ShiftRight')
   const speed = (running ? 6.6 : 3.65) * Math.min(moving, 1)
   p.speed += (speed - p.speed) * (1 - Math.exp(-dt * (speed ? 15 : 25)))
   if (moving > 0.05) {
-    const angle = p.yaw + Math.atan2(s, -f)
+    const angle = walk ? facing(p,walk.path[0]) : p.yaw + Math.atan2(s, -f)
+    if (walk?.facePath) p.yaw = turn(p.yaw, angle - Math.PI, dt * 5)
     p.facing = turn(p.facing, angle, dt * 17)
     const prevX = p.x,
       prevZ = p.z
-    slide(p, Math.sin(angle) * p.speed * dt, Math.cos(angle) * p.speed * dt)
+    const step = walk ? Math.min(p.speed * dt, distance(p,walk.path[0])) : p.speed * dt
+    slide(p, Math.sin(angle) * step, Math.cos(angle) * step)
     const travel = Math.hypot(prevX - p.x, prevZ - p.z)
+    if (walk) {
+      // Sliding past traffic is allowed. Stop safely if a crossing stays blocked.
+      walk.waiting = travel < .001 ? walk.waiting + dt : 0
+      if (walk.waiting > 4 || nearby(p) === walk.target) input.walk = null
+    }
     p.stride += travel * (running ? 2.6 : 3.5)
     if (travel < 0.0001) p.speed = 0
   }

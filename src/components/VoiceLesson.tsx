@@ -4,7 +4,8 @@ import { meetsGoal, type Answer, type Exchange } from '../../supabase/functions/
 import { tea } from '../data/tea'
 import { advance, type Progress } from '../services/storage'
 import { capture } from '../services/recording'
-import { reply, synthesize, transcribe } from '../services/voice'
+import { recordingIssue, reply, synthesize, transcribe, voiceIssue } from '../services/voice'
+import { RecordingDuration } from './RecordingDuration'
 import { startSpeech, voiceMuted } from '../audio/focus'
 
 type Props = {
@@ -14,7 +15,7 @@ type Props = {
   demo: () => void
 }
 
-type Phase = 'Ready' | 'Requesting microphone' | 'Recording' | 'Transcribing' | 'Thinking' | 'Preparing audio' | 'Speaking'
+type Phase = 'Ready' | 'Requesting microphone' | 'Recording' | 'Preparing recording' | 'Transcribing' | 'Thinking' | 'Preparing audio' | 'Speaking'
 
 export default function VoiceLesson({ progress, update, leave, demo }: Props) {
   const { step, language } = progress
@@ -75,9 +76,9 @@ export default function VoiceLesson({ progress, update, leave, demo }: Props) {
     return operation.signal
   }
 
-  function fail(signal: AbortSignal, cause: unknown) {
+  function fail(signal: AbortSignal, cause: unknown, mic = false) {
     if (signal.aborted) return
-    setError(cause instanceof Error ? cause.message : 'Please try again.')
+    setError(mic ? recordingIssue(cause) : voiceIssue(cause, 'Please try again.'))
     setPhase('Ready')
   }
 
@@ -95,7 +96,9 @@ export default function VoiceLesson({ progress, update, leave, demo }: Props) {
     speech.current = session
     try {
       const cache = audioCache.current
-      const url = cache.get(line) ?? await synthesize(line, signal)
+      // The legacy Biju lesson teaches Malayalam. "language" selects only
+      // the coaching language, never the spoken language.
+      const url = cache.get(line) ?? await synthesize(line, signal, undefined, 'ml')
       if (signal.aborted) return
       if (cache.size >= 8) cache.delete(cache.keys().next().value!)
       cache.set(line, url)
@@ -105,9 +108,9 @@ export default function VoiceLesson({ progress, update, leave, demo }: Props) {
       audio.playbackRate = slow ? .75 : 1
       audio.onplaying = () => { if (!signal.aborted) setPhase('Speaking') }
       audio.onended = () => end()
-      audio.onerror = () => end('Playback failed. Try Replay.')
-      await audio.play().catch(() => { throw Error('Tap Replay to hear Biju.') })
-    } catch (cause) { end(cause instanceof Error ? cause.message : 'Try Replay.') }
+      audio.onerror = () => { cache.delete(line); end('Playback failed. Try Replay.') }
+      await audio.play()
+    } catch (cause) { end(voiceIssue(cause, 'Allow sound and tap Replay to hear Biju.')) }
   }
 
   async function record() {
@@ -117,18 +120,16 @@ export default function VoiceLesson({ progress, update, leave, demo }: Props) {
       const recording = await capture(signal, stop => {
         stopMic.current = stop
         setPhase('Recording')
-      }, setLevel).catch(() => {
-        throw Error('Could not record. Check microphone permission, try again or type a reply.')
-      })
+      }, setLevel, () => setPhase('Preparing recording'))
       if (signal.aborted) return
       setPhase('Transcribing')
-      const transcript = await transcribe(recording, signal)
+      const transcript = await transcribe(recording, signal, 'ml')
       if (!signal.aborted) {
         setText(transcript)
         setReview(true)
         setPhase('Ready')
       }
-    } catch (cause) { fail(signal, cause) }
+    } catch (cause) { fail(signal, cause, true) }
   }
 
   async function submit() {
@@ -182,7 +183,7 @@ export default function VoiceLesson({ progress, update, leave, demo }: Props) {
         </div>
       </div>
       <div role="status" className="mb-2 text-sm font-bold">
-        {busy && <p>{phase}…</p>}
+        {busy && <p>{phase}… {phase === 'Recording' && <RecordingDuration/>}</p>}
         {error && <p className="text-red-800">{error}</p>}
       </div>
       {answer ? (

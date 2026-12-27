@@ -5,10 +5,13 @@ import type { SavedPhrase } from '../services/game'
 import type { Course } from '../data/destinations'
 import { wordPractice, type WordPractice } from '../services/wordPractice'
 import { Listen, useStudyAudio } from './StudyAudio'
+import { RecordingDuration } from './RecordingDuration'
+import { RetryVoice, useVoiceStatus } from './VoiceStatus'
 
 // Split at word boundaries to keep each explicit playback within the speech API limit.
-export function AudioLines({target, text}: {target:Course|'en';text:string}) {
-  const audio = useStudyAudio(true,undefined,target)
+export function AudioLines({target, text, live}: {target:Course|'en';text:string;live?:boolean}) {
+  const status = useVoiceStatus()
+  const audio = useStudyAudio(live !== false && status.ready === true,undefined,target,true)
   const pieces = text.split(/\s+/).reduce<string[]>((lines,word)=>{
     const last = lines.at(-1)
     if (last && last.length + word.length < 260) lines[lines.length-1] += ' ' + word
@@ -28,13 +31,19 @@ export function AudioLines({target, text}: {target:Course|'en';text:string}) {
 
 export function PracticePhrase({target,entry}: {target:Course;entry:SavedPhrase}) {
   const [phase, setPhase] = useState<WordPractice>('idle')
-  const [clip] = useState(() => wordPractice(setPhase))
+  const [problem, report] = useState('')
+  const [clip] = useState(() => wordPractice(setPhase, undefined, report))
   const [reveal,show] = useState(false)
   useEffect(() => {
-    const clear = () => {clip.clear();setPhase('idle')}
-    document.addEventListener('visibilitychange',clear)
-    return () => { document.removeEventListener('visibilitychange',clear);clear() }
-  },[clip])
+    const hide = () => { if (document.hidden) clip.cancel() }
+    window.addEventListener('pagehide',clip.cancel)
+    document.addEventListener('visibilitychange',hide)
+    return () => {
+      window.removeEventListener('pagehide',clip.cancel)
+      document.removeEventListener('visibilitychange',hide)
+      clip.cancel()
+    }
+  },[clip,target,entry.native])
   const busy = ['permission','recording','processing','playing'].includes(phase)
   return <div className="ku-practice">
     <small>YOUR TURN</small>
@@ -42,14 +51,17 @@ export function PracticePhrase({target,entry}: {target:Course;entry:SavedPhrase}
     <strong>{entry.meaning}</strong>
     <div className="ku-row">
       <button onClick={()=>busy ? clip.stop() : void clip.record()}>
-        {busy ? <Square/> : <Mic/>}{phase === 'recording' ? 'Stop recording' : busy ? 'Stop' : 'Record my reply'}
+        {busy ? <Square/> : <Mic/>}{phase === 'recording' ? 'Stop recording' : phase === 'playing' ? 'Stop' : busy ? 'Cancel' : 'Record my reply'}
       </button>
+      {phase==='recording' && <button onClick={clip.cancel}>Cancel recording</button>}
       {phase==='ready' && <button onClick={()=>clip.play()}><Play/> Hear mine</button>}
       <button onClick={()=>show(!reveal)}>{reveal ? 'Hide' : 'Reveal'} phrase</button>
     </div>
-    <small role="status">{phase==='error' || phase==='playbackError' ? 'Check microphone access or practise aloud without recording.'
-      : phase==='permission' ? 'Allow microphone access to begin.' : 'Listen and compare. Your clip stays on this device and clears when you leave.'}</small>
+    <small role="status">{problem || (phase==='playbackError' ? 'Your clip couldn’t play. Try recording again.'
+      : phase==='permission' ? 'Allow microphone access to begin.' : phase==='recording' ? 'Recording… '
+      : phase==='processing' ? 'Preparing your clip…' : 'Listen and compare. Your clip stays on this device and clears when you leave.')}
+      {phase==='recording' && <RecordingDuration/>}</small>
     {reveal && <><b lang={target}>{entry.native}</b><i>{entry.roman}</i>
-      {!busy && <AudioLines target={target} text={entry.native}/>}</>}
+      {!busy && <><AudioLines target={target} text={entry.native}/><RetryVoice/></>}</>}
   </div>
 }

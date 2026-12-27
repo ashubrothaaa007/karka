@@ -15,16 +15,21 @@ export function auto(a: Maker, color: string, tamil = false) {
     a.tube('#242231', [x, .31, z], .304, .2, 1, 12, [0, 0, pi / 2])
     a.tube('#677780', [x, .31, z], .185, .217, 1, 10, [0, 0, pi / 2])
     a.tube(chrome, [x, .31, z], .097, .226, 1, 8, [0, 0, pi / 2])
+    a.tube('#343744', [x, .31, z], .248, .208, 1, 12, [0, 0, pi / 2])
   }
   a.box(tamil ? color : black, [0, .61, -.1], [1.39, .46, 2.03])
-  a.box(color, [0, .92, .82], [1.38, .53, .52])
+  a.bevel(color, [0, .92, .82], [1.38, .53, .52])
   a.box(color, [0, .91, -.59], [1.41, .42, 1.02])
   a.box(black, [0, 1.36, -.95], [1.46, .87, .32])
   a.box(glass, [0, 1.42, -1.12], [.92, .36, .035])
   a.box(black, [0, 1.42, .82], [1.34, .72, .23], [-.29, 0, 0])
   a.box('#5fadc4', [0, 1.43, .932], [1.21, .59, .06], [-.29, 0, 0])
-  a.box(black, [0, 1.8, -.12], [1.53, .18, 1.95])
-  a.box('#353540', [0, 1.916, -.14], [1.42, .12, 1.79])
+  // Reflected sky, a slim sun visor and a single wiper on the sloped glass.
+  a.box('#95d4da', [0, 1.609, .915], [1.18, .164, .019], [-.29, 0, 0])
+  a.box('#314351', [0, 1.714, .91], [1.331, .052, .169])
+  a.box(black, [.281, 1.286, 1.018], [.482, .031, .029], [-.29, 0, .31])
+  a.bevel(black, [0, 1.8, -.12], [1.53, .18, 1.95])
+  a.bevel('#353540', [0, 1.916, -.14], [1.42, .12, 1.79])
   a.box(color, [0, 2.031, .5], [.43, .138, .24])
   a.box(teak, [0, .97, -.56], [1.23, .18, .47])
   a.box(black, [0, 1.17, -.77], [1.24, .37, .16])
@@ -50,6 +55,8 @@ export function auto(a: Maker, color: string, tamil = false) {
     a.tube(chrome, [s * .48, .92, 1.083], .149, .1, 1, 10, [pi / 2, 0, 0])
     a.tube('#fff5bf', [s * .48, .92, 1.14], .102, .05, 1, 10, [pi / 2, 0, 0])
     a.box(red, [s * .54, .82, -1.12], [.21, .19, .05])
+    a.box('#ffb22e', [s * .54, .878, -1.151], [.173, .056, .018])
+    a.box('#80b6c4', [s * .81, 1.355, .823], [.125, .167, .027])
     a.box(black, [s * .81, 1.35, .88], [.16, .22, .1])
     a.box(chrome, [s * .74, 1.28, .88], [.2, .055, .06])
     a.box(black, [s * .65, 1.33, -.26], [.079, .89, .11])
@@ -62,6 +69,7 @@ export function palm(low: boolean) {
   for (let i = 0; i < 11; i++) {
     const t = (i + .5) / 11
     a.tube(bark[i % 3], [.97 * t * t, 7 * t, 0], .242 - t * .1, .69, .91, 7, [0, 0, -.28 * t])
+    if (!low) a.tube('#674133', [.97 * t * t - .069 * t, 7 * t - .251, 0], .249 - t * .1, .047, 1, 7, [0, 0, -.28 * t])
   }
   // A folded frond with notches on each side, built once for the entire avenue.
   for (let j = 0; j < 12; j++) {
@@ -110,23 +118,40 @@ export function lamp() {
   return a.bake()
 }
 
+// The raised sill remains entirely inside the existing station footprint.
+export function platform(a: Maker, trim: string) {
+  a.box('#6c6470', [0, .062, 2.257], [17.89, .124, .824])
+  a.box(trim, [0, .066, 2.673], [17.835, .075, .029])
+  a.box('#f6c044', [0, .129, 2.563], [17.727, .014, .138])
+  for (let i = -8; i <= 8; i++) {
+    a.box(i % 3 ? '#e6cfb2' : '#d8b993', [i * 1.05, .129, 2.328], [1.021, .014, .309])
+    a.box('#fff0be', [i * 1.05, .138, 2.563], [.124, .009, .124])
+  }
+}
+
 export function roadPaint(a: Maker, chennai: boolean, paint?: [string, string]) {
+  // A painted stripe is a single top face, kept at the same height as the
+  // original marking. No buried faces under every kerb and crossing.
+  function stripe(tint: string, x: number, y: number, z: number, w: number, d: number) {
+    const l = x - w / 2, r = x + w / 2, back = z - d / 2, front = z + d / 2
+    a.facet(tint, [[l, y, front], [r, y, front], [r, y, back], [l, y, back]])
+  }
   const curb = (x: number, z: number, length: number, yaw: number) => {
     a.group([x, 0, z], yaw, () => {
-      a.box('#ffdc8a', [0, .007, -.31], [length, .008, .069])
-      a.box('#bd8265', [0, .008, .25], [length, .009, .331])
+      stripe('#ffdc8a', 0, .011, -.31, length, .069)
+      stripe('#bd8265', 0, .0125, .25, length, .331)
       const count = Math.ceil(length / 1.3)
       for (let i = 0; i < count; i++) {
         const t = length * ((i + .5) / count - .5)
         const color = paint?.[i % 2] ?? (chennai ? i % 2 ? '#ffcf28' : '#282e45' : i % 2 ? '#fff0c4' : '#716158')
-        a.box(color, [t, -.006, 0], [length / count - .013, .045, chennai ? .24 : .156])
+        stripe(color, t, .0165, 0, length / count - .013, chennai ? .24 : .156)
       }
     })
   }
   for (const z of streets) {
     for (let x = -52; x <= 35; x += 3) {
       if (avenues.every(ax => Math.abs(x - ax) >= 7.3) && Math.abs(x) >= 2.2) {
-        a.box('#ffefcf', [x, .006, z], [1.37, .006, .117])
+        stripe('#ffefcf', x, .009, z, 1.37, .117)
       }
     }
     for (const direction of [-1, 1]) {
@@ -138,7 +163,7 @@ export function roadPaint(a: Maker, chennai: boolean, paint?: [string, string]) 
   }
   for (const x of avenues) {
     for (let z = -54; z <= 54; z += 3) {
-      if (streets.every(sz => Math.abs(z - sz) >= 7.3)) a.box('#ffefcf', [x, .006, z], [.117, .006, 1.46])
+      if (streets.every(sz => Math.abs(z - sz) >= 7.3)) stripe('#ffefcf', x, .009, z, .117, 1.46)
     }
     for (const direction of [-1, 1]) {
       for (const z of [-41, -11, 11, 41]) {
@@ -148,7 +173,7 @@ export function roadPaint(a: Maker, chennai: boolean, paint?: [string, string]) 
   }
   function zebra(x: number, z: number, yaw: number) {
     a.group([x, 0, z], yaw, () => {
-      for (let i = -4; i <= 4; i++) a.box('#fff5df', [0, .012, i * .687], [2.37, .006, .374])
+      for (let i = -4; i <= 4; i++) stripe('#fff5df', 0, .015, i * .687, 2.37, .374)
     })
   }
   for (const z of streets) {
@@ -186,8 +211,11 @@ export function furniture(a: Maker, low: boolean, chennai: boolean, paint?: [str
         a.box(steel, [s * .78, .23, 0], [.13, .46, .39])
         a.box(steel, [s * .78, .7, -.26], [.086, .51, .11], [-.16, 0, 0])
       }
-      for (let i = -1; i <= 1; i++) a.box(wood, [0, .473, i * .183], [2.02, .086, .169])
-      for (const y of [.71, .91]) a.box(wood, [0, y, -.237], [2.02, .169, .1], [-.16, 0, 0])
+      for (let i = -1; i <= 1; i++) a.box(i ? wood : '#bb5c2c', [0, .473, i * .183], [2.02, .086, .169])
+      for (const y of [.71, .91]) {
+        a.bevel(wood, [0, y, -.237], [2.02, .169, .1], [-.16, 0, 0])
+        for (const x of [-.78, .78]) a.box('#e2b080', [x, y, -.182], [.045, .042, .018])
+      }
     })
   }
   for (const [x, z, w, d] of beds) {

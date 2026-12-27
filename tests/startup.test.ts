@@ -9,7 +9,10 @@ test('startup loads a changed destination if another tab saves while the first p
       await Promise.resolve()
       game = switchCourse(game, 'gu')
     })
-    await prepareSavedCourse(loadCourse)
+    const seen: string[] = []
+    const restored = await prepareSavedCourse(loadCourse, g => seen.push(g.course))
+    expect(seen).toEqual(['hi','gu'])
+    expect(restored.game.course).toEqual('gu')
     expect(loadCourse.mock.calls).toEqual([['hi'], ['gu']])
   } finally {
     vi.unstubAllGlobals()

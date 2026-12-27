@@ -1,20 +1,23 @@
+import { prepareCity } from '../world/start'
 import { loadCourse } from '../data/loadCourse'
 import { useState, useEffect, useRef } from 'react'
 import { ArrowLeft, ArrowRight, Check, MapPin, Compass, ArrowRightLeft } from 'lucide-react'
 import { courses, destinations, type Course } from '../data/destinations'
-import { progressFor, type Game } from '../services/game'
+import { completedStops, progressFor, type Game } from '../services/game'
+import { inStory, routeMissions } from '../data/missions'
 import { Kili } from './Art'
 import { cue } from '../audio/cues'
 import { Postcard } from './Postcard'
 import '../styles/destinations.css'
 
 function courseSummary(game: Game, course: Course) {
-  const { words, lessons, completed, phrases } = progressFor(game, course)
+  const progress = progressFor(game, course)
+  const { words, lessons, phrases } = progress
   const count = (value: number, label: string) => value + ' ' + label + (value === 1 ? '' : 's')
   return [
     count(Object.values(words).filter((word) => word.correct > 0).length, 'word'),
     count(lessons.length, 'unit'),
-    count(completed.length, 'mission'),
+    count(completedStops(progress), 'mission'),
     ...(phrases?.length ? [count(phrases.length, 'phrase')] : []),
   ].join(' · ')
 }
@@ -38,6 +41,7 @@ export function DestinationPicker({ game, first = false, initial, choose, back }
     setLoading(id)
     setFailed(false)
     try {
+      if (!game.simplified) prepareCity(id)
       await loadCourse(id)
       if (title.current) choose(id)
     } catch {
@@ -144,19 +148,44 @@ export function DestinationPicker({ game, first = false, initial, choose, back }
   )
 }
 
-export function Arrival({ game }: { game: Game }) {
+export function Arrival({ game, stage, returning, fallback }: {
+  game: Game; stage: string; returning: boolean; fallback?: () => void
+}) {
   const d = destinations[game.course]
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 5500)
+    return () => clearTimeout(timer)
+  }, [])
   return (
-    <div className="k-shade kp-shade">
-      <div className="kd-arrival" role="status">
+    <main className="kd-landing">
+      <svg className="kd-hills" viewBox="0 0 1440 840" preserveAspectRatio="none" aria-hidden="true">
+        <path fill="#e3edcd" d="M0 288Q150 190 310 327T610 379L970 450Q1220 310 1440 260V840H0Z"/>
+        <path fill="#c6e4be" d="M0 375Q258 262 508 498T981 490Q1270 521 1440 359V840H0Z"/>
+        <path fill="#9dd4ab" d="M0 600Q270 428 579 631T1132 620Q1308 531 1440 548V840H0Z"/>
+        <path fill="#79bc99" d="M0 735Q127 586 424 741T989 761Q1200 766 1440 645V840H0Z"/>
+        <path fill="none" stroke="#fffcec" strokeWidth="4" strokeLinecap="round" strokeDasharray="3 12"
+          d="M-12 750Q105 732 162 553C194 451 323 452 296 533S167 518 234 452Q329 380 423 424L1010 470C1210 585 1334 434 1253 399S1135 520 1274 589Q1385 645 1460 570"/>
+        <path fill="none" stroke="#518c73" strokeWidth="4" strokeLinecap="round"
+          d="M214 162q12-14 24 0q10-14 23-6M268 204q9-10 17 0q8-10 15-4M1168 226q11-14 21 0q12-15 21-6"/>
+      </svg>
+      <div className="kd-arrival">
         <Postcard course={game.course} />
-        <Kili size={106} mood="celebrating" scarf={game.scarf} flower={game.accessory === 'bloom'} />
-        <h2>
-          Welcome to {d.city}, {game.name}!
-        </h2>
-        <p>Your {d.name} adventure begins here.</p>
+        <Kili size={122} mood="celebrating" scarf={game.scarf} flower={game.accessory === 'bloom'} />
+        <div className="kd-welcome">
+          <h2>{returning ? <>Welcome back, {game.name}!</> : <>Welcome to {d.city}!</>}</h2>
+          <p>{returning ? <>Continue your {d.name} adventure in {d.city}.</> :
+            <>{game.name}, your {d.name} adventure begins here.</>}</p>
+          {fallback && inStory(game, game.target) && <small>
+            Meet {routeMissions(game)[game.target].npc} at {routeMissions(game)[game.target].place}
+          </small>}
+        </div>
+        <div className="kd-stage" role="status"><i aria-hidden="true" />{stage}</div>
+        {slow && <button className="kd-skip" onClick={fallback ?? (() => location.reload())}>
+          {fallback ? 'Use the overhead map' : 'Retry loading lessons'}
+        </button>}
       </div>
-    </div>
+    </main>
   )
 }
 

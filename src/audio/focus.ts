@@ -65,7 +65,7 @@ function unavailable() {
 
 // Claim the mixer synchronously, before getUserMedia can display its prompt.
 export function startRecording(cancel: () => void) {
-  if (unavailable()) throw Error('Microphone is busy or this tab is inactive.')
+  if (unavailable()) throw new DOMException('Microphone is busy or this tab is inactive.', 'NotReadableError')
   return claim('recording', cancel)
 }
 

@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { Mesh, Scene } from 'three'
 import { courses, destinations, type Course } from '../src/data/destinations'
 import { loadCourse } from '../src/data/loadCourse'
@@ -14,8 +14,9 @@ const regions = courses.filter(c => c !== 'ta' && c !== 'ml')
 afterEach(() => vi.unstubAllGlobals())
 
 test.each(regions)('%s shop signs, prices, contact points and routes match the mission pack', async c => {
-  await loadCourse(c)
+  // The artwork can arrive before its language pack during parallel startup.
   const district = await loadDistrict(c)
+  await loadCourse(c)
   expect(district.course).toBe(c)
   expect(district.labels).toHaveLength(16)
   const script = new RegExp('\\p{Script=' + destinations[c].script + '}', 'u')
@@ -51,28 +52,22 @@ test.each(regions)('%s shop signs, prices, contact points and routes match the m
   }
 })
 
-test('each eastern vista has its own geometry and switching frees all district meshes and traffic', async () => {
-  // Node has no canvas. Exercise real Three geometry, transforms and disposal
-  // with just the paint operations stubbed.
-  const noop = () => {}
-  const ctx = {
-    save: noop, restore: noop, fillRect: noop, strokeRect: noop, translate: noop, scale: noop,
-    fillText: noop, createRadialGradient: () => ({ addColorStop: noop }),
-  }
-  vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx }) })
+// Keep one scene across switches, but account for each full town separately.
+describe.sequential('district switching', () => {
   const scene = new Scene()
-  const signatures = new Set<string>()
-  for (const c of regions) {
+  test.each(regions)('%s frees all district meshes and traffic', async c => {
+    // Node has no canvas. Exercise real Three geometry, transforms and disposal
+    // with just the paint operations stubbed.
+    const noop = () => {}
+    const ctx = {
+      rotate: noop, createLinearGradient: () => ({ addColorStop: noop }),
+      save: noop, restore: noop, fillRect: noop, strokeRect: noop, translate: noop, scale: noop,
+      fillText: noop, createRadialGradient: () => ({ addColorStop: noop }),
+    }
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx }) })
+
     await loadCourse(c)
     const district = await loadDistrict(c)
-    const art = new Maker()
-    district.coast(art)
-    const geometry = art.bake()
-    geometry.computeBoundingBox()
-    expect(geometry.boundingBox!.max.y).toBeGreaterThan(7)
-    expect(geometry.boundingBox!.min.x).toBeGreaterThanOrEqual(33)
-    signatures.add([geometry.attributes.position.count, geometry.boundingBox!.max.y].join('/'))
-    geometry.dispose()
     const town = createTown(scene, true, district)
     const resources = new Set()
     try {
@@ -86,7 +81,7 @@ test('each eastern vista has its own geometry and switching frees all district m
         if (resources.has(o.geometry)) return
         resources.add(o.geometry)
         o.geometry.addEventListener('dispose', () => resources.delete(o.geometry))
-        o.geometry.computeBoundingSphere()
+        if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere()
         expect(Number.isFinite(o.geometry.boundingSphere.radius)).toBe(true)
         vertices += o.geometry.attributes.position.count
       })
@@ -99,6 +94,25 @@ test('each eastern vista has its own geometry and switching frees all district m
     expect(trafficSolids).toHaveLength(0)
     expect(scene.children).toHaveLength(0)
     expect(scene.fog).toBeNull()
+    expect(scene.background).toBeNull()
+  })
+})
+
+test('each eastern vista has its own geometry', async () => {
+  const signatures = new Set<string>()
+  for (const c of regions) {
+    const art = new Maker()
+    const district = await loadDistrict(c)
+    district.coast(art)
+    const geometry = art.bake()
+    try {
+      geometry.computeBoundingBox()
+      expect(geometry.boundingBox!.max.y).toBeGreaterThan(7)
+      expect(geometry.boundingBox!.min.x).toBeGreaterThanOrEqual(33)
+      signatures.add([geometry.attributes.position.count, geometry.boundingBox!.max.y].join('/'))
+    } finally {
+      geometry.dispose()
+    }
   }
   expect(signatures.size).toBe(8)
 })

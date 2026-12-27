@@ -13,8 +13,9 @@
   background: #fffcf2;
   color: #102c32;
   box-shadow:
-    0 24px 90px #0313158c,
-    0 0 0 4px #fff4;
+    0 22px 68px #03131555,
+    0 6px 14px #00152121,
+    0 0 0 3px #fff4;
   animation: kp-arrive 0.28s ease-out;
 }
 .kp-card.is-intro {
@@ -27,8 +28,8 @@
   text-align: center;
   font-size: clamp(18px, 2.4vw, 24px);
   line-height: 1.25;
-  font-weight: 1000;
-  letter-spacing: -0.025em;
+  font-weight: var(--k-title);
+  letter-spacing: -.012em;
   padding: 0.6em 0.4em;
 }
 .kp-tagline span {
@@ -98,7 +99,10 @@
   position: relative;
   min-width: 0;
   overflow: auto;
-  padding: clamp(24px, 2.1vw, 36px) clamp(24px, 3vw, 52px);
+  padding: clamp(28px, 2.35vw, 38px) clamp(24px, 3vw, 52px);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  line-height: 1.47;
   scrollbar-color: #599c89 transparent;
   scroll-padding: 20px;
 }
@@ -108,23 +112,28 @@
 .kp-form h1 {
   outline: none;
   font-size: clamp(28px, 2.3vw, 38px);
-  line-height: 1.25;
-  font-weight: 1000;
+  line-height: 1.32;
+  font-weight: var(--k-title);
   overflow-wrap: anywhere;
-  letter-spacing: -0.035em;
+  letter-spacing: -.022em;
+  text-wrap: balance;
 }
+.kp-form:has(> :is(.kp-back,.kp-close)) .kp-label { padding-inline-end: 62px; }
+.kp-form:has(> .kp-close) h1 { padding-inline-end: 36px; }
+.kp-form:has(> .kp-back) h1 { letter-spacing: normal; line-height: 1.45; }
 .kp-label {
   display: block;
   color: #16725d;
   font-size: 12px;
   text-transform: uppercase;
-  letter-spacing: 0.16em;
-  font-weight: 1000;
-  margin-bottom: 5px;
+  letter-spacing: .12em;
+  font-weight: var(--k-bold);
+  margin-bottom: 7px;
 }
 .kp-form p {
   color: #496563;
   font-size: 15px;
+  font-weight: var(--k-reading);
 }
 .is-intro .kp-form {
   padding-block: clamp(32px, 7vh, 86px);
@@ -132,15 +141,17 @@
 .is-intro .kp-form p {
   font-size: 18px;
   margin-top: 10px;
-  max-width: 38ch;
+  max-width: 36ch;
+  text-wrap: pretty;
 }
 .is-intro h1 {
-  font-size: clamp(36px, 3.5vw, 58px);
+  font-size: clamp(35px, 3.35vw, 50px);
+  line-height: 1.17;
 }
 .kp-name {
   display: block;
   margin-top: 18px;
-  font-weight: 950;
+  font-weight: var(--k-bold);
 }
 .is-intro .kp-name {
   margin-top: 30px;
@@ -149,13 +160,14 @@
 .kp-form select {
   font-size: 17px;
   padding: 12px 15px;
-  border: 2px solid #cdded3;
+  border: 1.5px solid #abc6b9;
+  box-shadow: inset 0 2px 4px #183e2d08;
   display: block;
   width: 100%;
   border-radius: 15px;
   margin: 7px 0;
   background: white;
-  font-weight: 750;
+  font-weight: 700;
   user-select: text;
 }
 .kp-name input::placeholder {
@@ -170,13 +182,13 @@
   width: 100%;
   border-radius: 15px;
   font-size: 18px;
-  font-weight: 1000;
+  font-weight: var(--k-title);
   display: flex;
   justify-content: center;
   align-items: center;
   gap: 16px;
   min-height: 52px;
-  box-shadow: 0 5px #6bb86a;
+  box-shadow: 0 4px #6bb86a, 0 7px 14px #24623b14, inset 0 1px #ffffff60;
   margin: 22px 0 6px;
 }
 .kp-submit:hover {
@@ -200,17 +212,22 @@
   min-width: 0;
 }
 .kp-form legend {
-  font-weight: 950;
-  margin-bottom: 6px;
+  font-weight: var(--k-bold);
+  margin-bottom: 8px;
   font-size: 15px;
 }
 .kp-form fieldset button {
-  min-height: 43px;
+  min-height: 44px;
   flex: 1;
   background: #e9efe7;
   border-radius: 13px;
   font-size: 15px;
-  font-weight: 900;
+  font-weight: 775;
+}
+.kp-form fieldset:not(.kp-avatars) button {
+  min-width: 0;
+  padding: 6px 3px;
+  overflow-wrap: anywhere;
 }
 .kp-form fieldset button:hover {
   background: #d7e9dc;
@@ -218,9 +235,11 @@
 .kp-form fieldset button[aria-pressed='true'] {
   background: #176b58;
   color: #fff;
+  box-shadow: inset 0 -3px #00373340;
 }
 .kp-form .kp-avatars {
   gap: 14px;
+  flex-wrap: wrap;
 }
 .kp-form .kp-avatars button {
   position: relative;
@@ -258,9 +277,10 @@
   align-items: center;
   justify-content: center;
   position: absolute;
-  top: 20px;
+  top: 15px;
   right: 24px;
-  font-weight: 900;
+  min-height: 40px;
+  font-weight: var(--k-bold);
   font-size: 14px;
 }
 .kp-close {
@@ -273,10 +293,16 @@
   margin-top: 16px;
   font-size: 14px;
 }
+.kp-form > details:not(.kp-sound) {
+  border-block: 1px solid #c5dbcf;
+  padding-block: 4px;
+}
+.kp-form > details[open]:not(.kp-sound) { padding-bottom: 16px; }
 .kp-form summary {
   color: #176b58;
   cursor: pointer;
-  font-weight: 950;
+  min-height: 41px;
+  font-weight: var(--k-bold);
   display: flex;
   align-items: center;
   gap: 7px;
@@ -301,8 +327,9 @@
   font-size: 13px;
 }
 .kp-form details select {
-  font-size: 15px;
-  padding: 6px;
+  font-size: 16px;
+  padding: 8px;
+  min-height: 42px;
 }
 .kp-form .kp-sound {
   background: #e9f2e8;
@@ -504,6 +531,7 @@
   z-index: 15;
 }
 @media (max-width: 710px) and (orientation: portrait) {
+  .kp-form .kp-back, .kp-form .kp-close { top: 9px; right: 16px; }
   .kp-card {
     border-radius: 23px;
     flex-direction: column;
@@ -559,6 +587,37 @@
   .kp-form .kp-tip {
     font-size: 12px;
   }
+}
+@media (max-width: 355px) {
+  .kp-form { padding-inline: 15px; }
+  .kp-form fieldset:not(.kp-avatars) button { padding-inline: 1px; }
+  .kp-form .kp-label { letter-spacing: .06em; font-size: 11px; }
+  .kp-form .kp-name input { padding-inline: 11px; }
+}
+
+/* Keep all ten destination choices legible without affecting city arrival. */
+.kp-shade .kd-sheet .kd-head h1 {
+  font-weight: var(--k-title);
+  letter-spacing: -.02em;
+  line-height: 1.23;
+  text-wrap: balance;
+}
+.kp-shade .kd-sheet .kd-head small {
+  font-weight: var(--k-bold);
+  letter-spacing: .095em;
+}
+.kd-sheet .kd-copy strong[lang] {
+  color: #103c37;
+  font-weight: 715;
+}
+.kd-sheet .kd-copy > div { gap: 0 9px; }
+.kd-sheet .kd-copy :is(b,span) { font-weight: 790; }
+.kd-sheet .kd-copy p { font-weight: var(--k-reading); }
+.kd-sheet .kd-start { min-height: 40px; font-weight: var(--k-bold); }
+.kd-sheet .kd-choice { border-radius: 19px; }
+@media (max-width: 570px), (max-height: 520px) {
+  .kd-sheet .kd-start { bottom: 7px; padding: 4px; line-height: 1.16; }
+  .kd-sheet .kd-option .kd-postcard { margin-bottom: 44px; }
 }
 @media (max-height: 550px) and (orientation: landscape) {
   .kp-form,

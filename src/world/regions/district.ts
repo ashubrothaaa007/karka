@@ -1,7 +1,7 @@
 import { missionsFor } from '../../data/missions'
 import type { Course } from '../../data/destinations'
 import { bookshop, busStop, garden, hotel, lawns, market, shelter, station, tea, waterfront, type Rect } from '../layout'
-import { auto } from '../streets'
+import { auto, platform } from '../streets'
 import { pi, type Maker } from '../townArt'
 import type { District } from '../town'
 import { amber, arch, avenue, board, brass, clock, dark, glass, ivory, ride, sides, teak } from './craft'
@@ -217,15 +217,18 @@ function cafe(a: Maker, spec: Plan) {
       }
     }
     a.box(teak, [0, 1.144, 3.044], [7.164, .195, 1.109])
-    a.box('#f3b677', [0, 1.262, 3.062], [7.21, .08, 1.097])
+    a.bevel('#f3b677', [0, 1.262, 3.062], [7.21, .08, 1.097])
     a.box('#af6937', [0, 1.922, 2.565], [6.441, .084, .411])
     for (let j = -5; j <= 5; j++) {
       a.tube([canopy, trim, '#cb4b34', brass][(j + 5) % 4], [j * .566, 2.19, 2.58], .185, .465)
       a.tube(ivory, [j * .566, 2.44, 2.58], .195, .072)
+      a.box(ivory, [j * .566, 2.198, 2.76], [.193, .136, .024])
+      a.box(teak, [j * .566, 2.214, 2.781], [.124, .034, .022])
     }
     for (let j = 0; j < 5; j++) {
       a.gem(j % 2 ? amber : '#ff9842', [-2.86 + j * .342, 1.44, 3.288], [.197, .146, .166])
       const cup = .419 + .304 * j
+      a.tube(c === 'kn' ? '#78949e' : teak, [cup, 1.319, 3.341], .13, .034, 1.079)
       a.tube(c === 'bn' || c === 'hi' ? '#cf6733' : c === 'kn' ? metal : ivory, [cup, 1.462, 3.341], .092, .321, 1.46)
       a.tube('#a86227', [cup, 1.626, 3.341], .104, .017)
     }
@@ -252,7 +255,7 @@ function bazaar(a: Maker, spec: Plan) {
     for (const x of [-5.261, -1.751, 1.751, 5.261]) a.box(trim, [x, 1.653, 3.02], [.18, 3.31, .18])
     a.box(trim, [0, 3.252, .037], [11.357, .298, 7.173])
     for (let j = -1; j <= 1; j++) {
-      shade(a, 3.539, 2.563, 3.613, j ? canopy : trim, true)
+      a.group([3.54 * j, 0, 0], 0, () => shade(a, 3.539, 2.563, 3.613, j ? canopy : trim, true))
       if (colonnade(c)) arch(a, ivory, [3.51 * j, 3.22, 2.47], 1.648, 1.51, .265, 1.231, c !== 'hi')
     }
     board(a, 2, 6.67, 3.514, 3.721, 1.254)
@@ -262,6 +265,8 @@ function bazaar(a: Maker, spec: Plan) {
       a.box(i % 2 ? trim : canopy, [x, 3.445, 0], [1.104, .118, 6.88])
       a.box(i % 2 ? brass : '#a86232', [x, .477, 2.615], [1.068, .937, 1.164])
       a.box(teak, [x, .971, 2.615], [1.092, .189, 1.237], [.215, 0, 0])
+      for (const y of [.115, .398, .698]) a.box('#e09b58', [x, y, 3.209], [1.039, .078, .058])
+      a.box('#f4bc74', [x, .862, 3.224], [1.054, .087, .074])
       for (let j = 0; j < 9; j++) {
         const produce = ['#e73723', '#96ca31', '#66a435', '#ce643a', '#762768', '#ffbf21'][(i + 5) % 6]
         a.gem(produce, [x + ((j % 3) - 1) * .334 + .053 * Math.sin(j + i), 1.17 + j * .018,
@@ -273,6 +278,7 @@ function bazaar(a: Maker, spec: Plan) {
       }
       a.tube(dark, [x, 2.904, 2.322], .034, .77)
       a.tube('#ffdf6f', [x, 2.483, 2.322], .213, .382, .419)
+      a.tube('#fff3cb', [x, 2.292, 2.322], .171, .099, .86)
     }
   })
 }
@@ -301,6 +307,7 @@ function transit(a: Maker, spec: Plan) {
   a.group([station.x, 0, station.z], pi, () => {
     const metro = c === 'hi' || c === 'kn'
     const stripe = c === 'hi' ? '#d9243a' : c === 'kn' ? '#773d9e' : trim
+    platform(a, stripe)
     if (c === 'bn') return tram(a)
     a.box(metro ? '#367595' : spec.walls[0], [0, 2.209, -.252], [17.823, 4.418, 4.826])
     for (let i = -3; i <= 3; i++) {
@@ -310,6 +317,7 @@ function transit(a: Maker, spec: Plan) {
       a.box('#4d92af', [x, 2.129, 2.435], [1.814, 1.331, .043])
       a.box(stripe, [x, 1.469, 2.471], [.117, 2.924, .087])
       a.box(amber, [x, 1.21, 2.513], [1.912, .083, .043])
+      for (const s of sides) a.box(ivory, [x + s * .216, 1.042, 2.472], [.049, .463, .09])
       if (!metro) arch(a, ivory, [x, 2.918, 2.381], 1.02, .71, .186, .217, true)
     }
     a.box(stripe, [0, 4.227, .087], [18.416, .509, 5.721])
@@ -369,7 +377,9 @@ function tram(a: Maker) {
   board(a, 4, 6.534, 3.662, 2.398, 1.161)
 }
 
-export function district(spec: Plan): District {
+// District art and language packs arrive independently. Reading mission text
+// while evaluating a module could fail permanently when the art arrived first.
+function shopLabels(spec: Plan) {
   const { course: c, trim, native } = spec
   const places = missionsFor(c)
   const labels = native.map((name, index) => [
@@ -382,10 +392,16 @@ export function district(spec: Plan): District {
   labels.push([(c === 'kn' ? 'COFFEE' : 'CHAI') + '  ₹' + price, spec.drink, '#193c36', ivory])
   labels.push([places[6].place.toUpperCase(), native[6], ivory, trim])
   labels.push([...spec.food, '#fff8da', '#743a21'])
+  return labels
+}
+
+export function district(spec: Plan): District {
+  const { course: c, trim } = spec
+  let labels: string[][] | undefined
   const cool = c === 'mr' || c === 'bn' || c === 'kn'
   return {
     course: c,
-    labels,
+    get labels() { return labels ??= shopLabels(spec) },
     style: {
       walls: spec.walls, sky: spec.sky,
       paint: [trim, c === 'bn' || c === 'kn' ? ivory : '#ffcb52'],

@@ -34,6 +34,12 @@ try {
   const waitCity = async (target) => {
     await page.locator('.k-game[data-course="' + target + '"] .k-world canvas[data-engine]').waitFor()
     await btn('Player progress').waitFor()
+    if (await page.locator('.k-city-goal').count()) {
+      if (!(await btn('Missions').isVisible())) await click('Open menu')
+      await click('Missions')
+      await click('Original route')
+      await btn('Current mission').waitFor()
+    }
     await page
       .getByText(target === 'ta' ? 'A Cup of Tea' : 'One Strong Chai', { exact: true })
       .first()
@@ -60,6 +66,7 @@ try {
       .waitFor()
     for (let i = 0; i < 4; i++) {
       await click('Use example')
+      await click('Send reply')
       await click(i === 3 ? 'Finish mission' : 'Continue conversation')
     }
     await click('Keep exploring')

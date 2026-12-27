@@ -1,7 +1,10 @@
 import { destinations, type Course } from '../data/destinations'
 import { loadCourse } from '../data/loadCourse'
 import { missionsFor } from '../data/missions'
+import { storyMission, type StoryPaper } from '../../supabase/functions/tea/story'
 import { vocabularyFor } from '../data/vocabulary'
+import type { KiliSession } from './kiliSession'
+import { postVoice } from './voice'
 import {
   nativeText, parseTranslation, parseScan, parseStudy, sourceLimit, plainText,
   documentTypes, maxDocumentBytes, type TranslationDirection,
@@ -36,15 +39,18 @@ async function call(target: Course, body: Blob | object, signal: AbortSignal) {
   return response.json()
 }
 
-export async function translate(text: string, target: Course, direction: TranslationDirection, signal: AbortSignal) {
+export async function translate(text: string, target: Course, direction: TranslationDirection, signal: AbortSignal, session?: KiliSession) {
   if (!validSource(text, direction === 'fromEnglish' ? 'en' : target)) throw Error('Check your input language.')
-  const data = await call(target, { action:'translate', text, direction }, signal)
+  const data = session
+    ? await postVoice({action:'translate', target, text, direction}, signal, undefined, session)
+    : await call(target, { action:'translate', text, direction }, signal)
   return parseTranslation(data.translation, target, direction)
 }
 export async function guide(text: string, target: Course) {
   // Exact matches only. A guessed pronunciation is worse than leaving it out.
   await loadCourse(target)
-  const entries = [...vocabularyFor(target), ...missionsFor(target).flatMap(m =>
+  const entries = [...vocabularyFor(target), ...missionsFor(target).flatMap((m,i) => i < 6 ?
+    [m,storyMission(target,i)] : [m]).flatMap(m =>
     m.turns.flatMap(t => [t.owner, t.reply]))]
   return entries.find(t => t.ml.normalize() === text.normalize())
 }
@@ -83,6 +89,33 @@ export async function readPage(file:Blob, target:Course, signal:AbortSignal, rem
 const menuPrices = ['₹80', '₹60', '₹20']
 export function printedMenu(target: Course) {
   return destinations[target].menu.map((name,i) => name + ' ' + menuPrices[i]).join('\n')
+}
+
+export const paperText = (paper: StoryPaper) => paper.lines.map(line => line.native).join('\n')
+export function matchesPaper(text: string, paper: StoryPaper) {
+  const clean = (s: string) => s.normalize().trim().replace(/\s+/gu, ' ')
+  return clean(text) === clean(paperText(paper))
+}
+
+// Render only the printed course lines. No learner text, player name or user file
+// may be included in the PNG submitted by a mission.
+export async function paperSample(target: Course, paper: StoryPaper) {
+  const font = '700 58px "' + destinations[target].font + '"'
+  await document.fonts.load(font, paperText(paper))
+  const canvas = document.createElement('canvas')
+  canvas.width = 1400
+  canvas.height = 100 + 144 * paper.lines.length
+  const context = canvas.getContext('2d')!
+  context.fillStyle = '#fffdf5'
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  context.strokeStyle = '#197166'
+  context.lineWidth = 6
+  context.strokeRect(18, 18, canvas.width - 36, canvas.height - 36)
+  context.font = font + ', sans-serif'
+  context.fillStyle = '#122d2c'
+  paper.lines.forEach((line, i) => context.fillText(line.native, 84, 144 + i * 144, canvas.width - 168))
+  return new Promise<Blob>((resolve,reject) =>
+    canvas.toBlob(value => value ? resolve(value) : reject(), 'image/png'))
 }
 
 export async function menuSample(target: Course) {

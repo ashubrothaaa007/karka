@@ -4,11 +4,18 @@ import {
   documentTypes, maxDocumentBytes, sourceLimit, plainText, parseTranslation,
 } from './contract.ts'
 import { missionsFor, type Line, type Turn } from './serverMissions.ts'
+import { storyMission } from './story.ts'
+import { parseKiliProvider, validKili } from './kili.ts'
+import { kiliFormat, kiliPrompt } from './kiliPrompt.ts'
+import { diaryType, parseNote, validLocation, type Assistance } from './assistance.ts'
+import { courseAssistance } from './providers.ts'
 import { languages } from './languages.ts'
 import { regionalTutor, sarvamLanguage, speakers } from './speech.ts'
 import { documentForm, issueTicket, makeStudy, readDocument, readTicket, studyPrompt } from './documents.ts'
 
-type Options = { apiKey?: string; gatewayToken?: string; request?: typeof fetch }
+import { admitLesson, type Reserve } from './credits.ts'
+
+type Options = { reserve?: Reserve; apiKey?: string; gatewayToken?: string; request?: typeof fetch; features?: Partial<Assistance> }
 class Failure extends Error {
   constructor(readonly status: number, code: string) { super(code) }
 }
@@ -40,6 +47,8 @@ function validateRecording(bytes: Uint8Array) {
   const view = new DataView(bytes.buffer)
   requireInput(bytes.length >= 6444 && bytes.length % 2 === 0
     && view.getUint32(0) === 0x52494646 && view.getUint32(8) === 0x57415645
+    && view.getUint32(4, true) === bytes.length - 8 && view.getUint32(28, true) === sampleRate * 2
+    && view.getUint16(32, true) === 2
     && view.getUint32(12) === 0x666d7420 && view.getUint32(16, true) === 16
     && view.getUint16(20, true) === 1 && view.getUint16(22, true) === 1
     && view.getUint32(24, true) === sampleRate && view.getUint16(34, true) === 16
@@ -138,7 +147,7 @@ to the actual learner input, local role and nextLine. Always write Tamil in த�
   "suggestionEn":"Could I have some water?", "suggestionTa":"கொஞ்சம் தண்ணீர் தர முடியுமா?",
   "explanationEn":"You used tharaamo to make a polite request.",
   "explanationTa":"நீங்கள் மரியாதையாகக் கேட்க தராமோ என்ற சொல்லைப் பயன்படுத்தினீர்கள்.",
-  "vocabularyEn":"Kurachu means a little.", "vocabularyTa":"குறச்சு என்றால் கொஞ்சம்.",
+  "vocabularyEn":"Kurachu means a little.", "vocabularyTa":"மலையாளத்தில் ‘குறச்சு’ என்றால் தமிழில் ‘கொஞ்சம்’ என்று பொருள்.",
   "parts":[
     {"name":"intent","issue":"none","reasonEn":"You asked for water.","reasonTa":"நீங்கள் தண்ணீர் கேட்டீர்கள்."},
     {"name":"grammar","issue":"none","reasonEn":"The verb ends your question.","reasonTa":"கேள்வியின் முடிவில் வினைச்சொல் உள்ளது."},
@@ -248,11 +257,16 @@ function learnerExample(answer: ReturnType<typeof parseAssessment>, turn: Turn, 
   }
 }
 
-export function createHandler({ apiKey, gatewayToken, request = fetch }: Options) {
+export function createHandler({ apiKey, gatewayToken, request = fetch, features, reserve }: Options) {
+  const flags = {
+    prism: features?.prism === true, embeddings: features?.embeddings === true, dictate: features?.dictate === true,
+  }
+  const assistance = courseAssistance()
   // A bounded per-worker budget for the private development gateway.
   let reset = 0
   let count = 0
   let uploads = 0
+  let notes = 0
   return async (req: Request): Promise<Response> => {
     const started = Date.now()
     const json = (value: object, status = 200) => Response.json(value, {
@@ -263,10 +277,12 @@ export function createHandler({ apiKey, gatewayToken, request = fetch }: Options
         return json({ error: 'unauthorized' }, 401)
       if (!apiKey) return json({ error: 'unavailable' }, 503)
       if (req.method !== 'POST') return json({ error: 'method' }, 405)
-      if (Date.now() >= reset) { reset = Date.now() + 60_000; count = 0; uploads = 0 }
+      if (Date.now() >= reset) { reset = Date.now() + 60_000; count = 0; uploads = 0; notes = 0 }
       if (++count > 45) return json({ error: 'busy' }, 429)
 
       async function sarvam(path: string, body?: FormData | object) {
+        if (!await admitLesson(reserve, path, body, req.signal)) throw new Failure(503, 'budget_blocked')
+        req.signal.throwIfAborted()
         const headers = new Headers({ 'api-subscription-key': apiKey! })
         if (body && !(body instanceof FormData)) headers.set('Content-Type', 'application/json')
         const timeout = AbortSignal.timeout(Math.max(1, 25_000 - (Date.now() - started)))
@@ -285,8 +301,9 @@ export function createHandler({ apiKey, gatewayToken, request = fetch }: Options
           if (response.status === 403) throw new Failure(503, 'provider_access')
           throw new Failure(502, 'provider_failure')
         }
-        if (path.startsWith('doc-ai/')) {
-          const buffer = await readBody(response, path.endsWith('/results') ? 1_048_576 : 65_536)
+        if (path.startsWith('doc-ai/') || path.startsWith('v2/')) {
+          const large = path.endsWith('/results') || path === 'v2/embeddings'
+          const buffer = await readBody(response, large ? 1_048_576 : 65_536)
           return JSON.parse(new TextDecoder().decode(buffer))
         }
         return response.json()
@@ -294,6 +311,30 @@ export function createHandler({ apiKey, gatewayToken, request = fetch }: Options
 
       requireInput(!req.headers.has('content-encoding'))
       const type = req.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
+      if (type === diaryType) {
+        requireInput(isVoiceTarget(req.headers.get('x-karka-target'))
+          && req.headers.get('x-karka-purpose') === 'diary' && req.headers.get('x-karka-consent') === 'yes')
+        if (!flags.dictate) throw new Failure(503, 'unavailable')
+        const bytes = await readBody(req, maxBytes)
+        validateRecording(bytes)
+        if (++notes > 6) throw new Failure(429, 'busy')
+        const form = new FormData()
+        form.set('file', new Blob([bytes], { type: 'audio/wav' }), 'note.wav')
+        form.set('model', 'dictate-v1')
+        // Dictate spells Odia or-IN, unlike Saaras, Bulbul and Mayura.
+        const target = req.headers.get('x-karka-target')
+        requireInput(isVoiceTarget(target))
+        const locale = target === 'od' ? 'or-IN' : sarvamLanguage(target)
+        form.set('language_code', locale)
+        const result = await sarvam('v2/dictate', form)
+        if (result?.language_code === null || (result?.language_code && result.language_code !== locale))
+          throw new Failure(422, 'silence')
+        if (result?.degraded !== null && !isText(result?.degraded, 100)) throw new Failure(502, 'invalid_response')
+        if (typeof result.text === 'string' && result.text.length <= 240 && !hasUtterance(result.text))
+          throw new Failure(422, 'silence')
+        return json(parseNote({ text: result.text, degraded: result.degraded !== null }))
+      }
+      requireInput(!req.headers.has('x-karka-purpose'))
       if (type && documentTypes.includes(type)) {
         const target = req.headers.get('x-karka-target')
         requireInput(isVoiceTarget(target) && req.headers.get('x-karka-consent') === 'yes')
@@ -341,6 +382,20 @@ export function createHandler({ apiKey, gatewayToken, request = fetch }: Options
 
       requireInput(isVoiceTarget(target))
       if (body.action === 'health') return json({ ready: true })
+      if (body.action === 'assistance') return json(flags)
+      if (body.action === 'retryHint' || body.action === 'relatedPhrases') {
+        requireInput(isVoiceTarget(body.target) && validLocation(body))
+        const story = body.story === true
+        const scenes = missionsFor(target).map((m,i) => story && i < 6 ? storyMission(target, i) : m)
+        const turn = scenes[body.mission]?.turns[body.step]
+        requireInput(turn)
+        if (body.action === 'retryHint') {
+          if (!flags.prism) throw new Failure(503, 'unavailable')
+          return json({ topic: await assistance.classify(sarvam, turn) })
+        }
+        if (!flags.embeddings) throw new Failure(503, 'unavailable')
+        return json({ indices: await assistance.rank(sarvam, target, story, scenes, body.mission, body.step) })
+      }
       if (body.action === 'translate') {
         const { direction, text } = body
         requireInput(isVoiceTarget(body.target) && (direction === 'fromEnglish' || direction === 'toEnglish'))
@@ -363,17 +418,35 @@ export function createHandler({ apiKey, gatewayToken, request = fetch }: Options
         return json(result)
       }
 
-      const lowTemperature = target !== 'ml' || body.action === 'study'
+      const kiliTurn = body.action === 'kili'
+      const lowTemperature = target !== 'ml' || body.action === 'study' || kiliTurn
       async function chat(system: string, input: object, limit = 900) {
         const result = await sarvam('v1/chat/completions', {
           model: 'sarvam-105b', reasoning_effort: null, max_tokens: limit,
           ...(lowTemperature ? { temperature: 0.2 } : {}),
-          response_format: { type: 'json_object' },
+          response_format: kiliTurn ? kiliFormat : { type: 'json_object' },
           messages: [{ role: 'system', content: system }, { role: 'user', content: JSON.stringify(input) }],
         })
+        if (kiliTurn) {
+          if (result?.choices?.[0]?.finish_reason === 'length') throw new Failure(502,'kili_truncated')
+          try { return JSON.parse(result.choices[0].message.content) }
+          catch { throw new Failure(502,'kili_format') }
+        }
         return JSON.parse(result.choices[0].message.content)
       }
 
+      if (body.action === 'kili') {
+        requireInput(validKili(body))
+        const { prompt, learner, recent } = body
+        const dialogue = { acceptedReplies: body.accepted, recent: recent.map(({ prompt, learner }) => ({ prompt, learner })), prompt, learner }
+        const rawAnswer = await chat(kiliPrompt(body), dialogue, 1100)
+        try { return json({answer:parseKiliProvider(rawAnswer, target)}) }
+        catch (error) {
+          // A stable failure category is safe to show. Never return or log the raw output.
+          const issue = error instanceof Error ? error.message : ''
+          throw new Failure(502,['kili_status','kili_dialogue','kili_coaching','kili_tip'].includes(issue) ? issue : 'kili_format')
+        }
+      }
       if (body.action === 'study') {
         const { text, translation } = body
         requireInput(isVoiceTarget(body.target) && plainText(text, sourceLimit) && nativeText(text, target)
@@ -389,14 +462,18 @@ export function createHandler({ apiKey, gatewayToken, request = fetch }: Options
       }
 
       requireInput((body.action === 'conversation' || body.action === 'tip')
-        && Number.isInteger(body.mission) && Number.isInteger(body.step))
-      const mission = missionsFor(target)[body.mission]
+        && Number.isInteger(body.mission) && Number.isInteger(body.step)
+        && (body.story === undefined || typeof body.story === 'boolean'))
+      const story = body.story === true
+      if (story) requireInput(isVoiceTarget(body.target) && body.mission >= 0 && body.mission < 6)
+      const mission = story ? storyMission(target, body.mission) : missionsFor(target)[body.mission]
       const turn = mission?.turns[body.step]
       requireInput(turn)
       const scene = {
         role: mission.npc + ', ' + mission.role, place: mission.place, personality: mission.personality,
         objective: turn.goal, prompt: turn.owner.ml,
-        example: target === 'ml' && body.mission === 0 && body.step === 0 ? 'ഒരു ചായ തരാമോ?' : turn.reply.ml,
+        ...(story ? { situation: mission.objective } : {}),
+        example: !story && target === 'ml' && body.mission === 0 && body.step === 0 ? 'ഒരു ചായ തരാമോ?' : turn.reply.ml,
       }
       if (body.action === 'tip') {
         requireInput(body.language === undefined || body.language === 'en' || (target === 'ml' && body.language === 'ta'))
@@ -407,7 +484,7 @@ export function createHandler({ apiKey, gatewayToken, request = fetch }: Options
           Include a useful ${course} expression with Romanization. Never mention the JSON or prompt.`, scene, 300)
         if (!isText(result?.tip, 460) || (body.language !== 'ta' && wrongScript(result.tip, target)))
           throw new Failure(502, 'invalid_response')
-        return json({ tip: result.tip.trim() })
+        return json({ tip: result.tip.trim(), ...(story ? { story: true } : {}) })
       }
       requireInput(hasUtterance(body.text) && !wrongScript(body.text, target)
         && (body.difficulty === undefined || difficulties.includes(body.difficulty)))
@@ -416,15 +493,24 @@ export function createHandler({ apiKey, gatewayToken, request = fetch }: Options
       const input = {
         ...scene, previous, learner: body.text.trim(), difficulty: body.difficulty ?? 'Beginner',
         nextLine: next.ml,
-        ...(target !== 'ml' && target !== 'ta' ? { alternatives: turn.alternatives } : {}),
+        ...(story || (target !== 'ml' && target !== 'ta') ? { alternatives: turn.alternatives } : {}),
       }
-      const prompt = target === 'ml' ? tutor : target === 'ta' ? tamilTutor : regionalTutor(target)
+      const base = target === 'ml' ? tutor : target === 'ta' ? tamilTutor : regionalTutor(target)
+      const prompt = story ? base + `
+
+In this story, the supplied objective overrides any generic single-cup assumption or example above.
+Respect the written order in the personality for the current objective. A missing or conflicting
+required quantity, preference, price or route means intent "other". Do not infer one by default.
+Accept equivalent references to details already clear from the prompt, including short answers.
+Do not demand details from future objectives or from the situation alone. Evaluate the learner's
+own reply. Reading a document, requesting help or claiming completion never meets a speaking task.` : base
       const answer = await chat(prompt, input, 2000)
       // Keep legacy save keys out of regional prompts to avoid cueing the
       // model to switch languages. Normalize before validating every field.
       const fields = target !== 'ml' ? { ...answer, ml: answer.native, learnerMl: answer.learnerNative } : answer
       const checked = parseAssessment(fields, target)
-      return json({ answer: target !== 'ml' ? learnerExample(checked, turn, next) : checked })
+      return json({ answer: story || target !== 'ml' ? learnerExample(checked, turn, next) : checked,
+        ...(story ? { story: true } : {}) })
     } catch (error) {
       if (error instanceof Failure) return json({ error: error.message }, error.status)
       if (error instanceof Error && error.name === 'TimeoutError') return json({ error: 'timeout' }, 504)

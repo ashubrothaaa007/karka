@@ -1,3 +1,5 @@
+import { levels, type Graphics } from '../services/graphics'
+import { useVoiceStatus } from './VoiceStatus'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowLeft, ArrowRight, Check, ChevronDown, RotateCcw, Volume2, VolumeX, X } from 'lucide-react'
 import { defaultLevels, getSound, setSound, subscribeSound, type Channel } from '../audio/preferences'
@@ -8,6 +10,7 @@ import { Brand } from './Hud'
 import { destinations, locationLabel, type Course } from '../data/destinations'
 import { ChangeLanguage, DestinationPicker } from './Destinations'
 import { Postcard } from './Postcard'
+import { CityIntro } from './ChennaiIntro'
 import '../styles/profile.css'
 
 type Props = {
@@ -19,7 +22,8 @@ type Props = {
   available: boolean | null
   retry: () => Promise<boolean>
   close: () => void
-  saved: (course: Course) => void
+  mode: Graphics
+  saved: (course: Course, quality: Graphics, simplified: boolean) => void
   changeLanguage: () => void
 }
 const supports = {
@@ -96,8 +100,11 @@ export function Profile({
   retry,
   close,
   saved,
+  mode,
   changeLanguage,
 }: Props) {
+  const { offline } = useVoiceStatus()
+  const [quality, setQuality] = useState(mode)
   const [intro, setIntro] = useState(first)
   const [choosing, setChoosing] = useState(false)
   const [selection, setSelection] = useState<Course>()
@@ -133,7 +140,7 @@ export function Profile({
       return
     }
     update((g) => ({ ...g, ...prefs, profileReady: true, name: skip ? 'Explorer' : validName }))
-    saved(course)
+    saved(course, quality, prefs.simplified)
   }
   if (choosing)
     return (
@@ -256,6 +263,7 @@ export function Profile({
                   <ChangeLanguage open={changeLanguage} />
                 </div>
               )}
+              {first && <CityIntro course={course} />}
               {!first && nameField}
               {!first && <SoundSettings />}
               <fieldset className="kp-avatars">
@@ -324,6 +332,17 @@ export function Profile({
                     More settings <ChevronDown size={17} />
                   </summary>
                   <label>
+                    Graphics quality
+                    <select aria-label="Graphics quality" value={quality}
+                      onChange={event => setQuality(event.target.value as Graphics)}>
+                      <option value="auto">Auto — Recommended</option>
+                      {levels.map(level => <option key={level} value={level}>
+                        {level[0].toUpperCase() + level.slice(1)}
+                      </option>)}
+                    </select>
+                  </label>
+                  <p>Auto adjusts detail while you play. Choose Low for smoother movement or High for sharper shadows and water.</p>
+                  <label>
                     Learning for{' '}
                     <select
                       value={prefs.motivation}
@@ -378,7 +397,7 @@ export function Profile({
                       <RotateCcw size={15} /> Retry voice
                     </button>
                     {game.live && (
-                      <button type="button" onClick={() => update((g) => ({ ...g, live: false }))}>
+                      <button type="button" onClick={offline}>
                         Practise offline
                       </button>
                     )}

@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { encodeWave } from '../src/services/recording'
-import { createHandler } from '../supabase/functions/tea/server'
+import { createHandler } from './offline-edge'
 import { languages, type Course } from '../supabase/functions/tea/languages'
 import { missionsFor } from '../supabase/functions/tea/serverMissions'
 import {

@@ -3,7 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#102c32" />
+    <meta name="theme-color" content="#fff9e9" />
+    <style>
+      body { margin:0; background:#fff9e9 }
+      #k-boot { position:fixed; inset:0; display:grid; place-content:center; justify-items:center;
+        color:#143e37; font:600 16px/1.5 system-ui,sans-serif; text-align:center; padding:24px;
+        background:radial-gradient(ellipse at 50% 120%,#d8efca,transparent 66%),#fff9e9 }
+      #k-boot img { width:92px; height:92px }
+      #k-boot b { font:900 36px/1.3 system-ui,sans-serif; letter-spacing:.035em }
+      #k-boot span { margin:8px 0 18px; color:#28644e }
+      #k-boot i { width:42px; border-bottom:5px dotted #249477 }
+      #k-boot button { background:#105846; border:0; border-radius:20px; color:white; font:inherit; padding:12px 24px }
+    </style>
     <title>KARKA — Don’t just speak. Learn.</title>
     <link rel="canonical" href="https://karka-roan.vercel.app/" />
     <meta property="og:url" content="https://karka-roan.vercel.app/" />
@@ -22,7 +33,30 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/kili-favicon-v2-180.png" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main id="k-boot" role="status">
+        <img src="/karka.svg" alt="Kili" width="92" height="92" fetchpriority="high" />
+        <b>KARKA</b>
+        <span>Opening your adventure…</span>
+        <i aria-hidden="true"></i>
+        <button type="button" hidden onclick="location.reload()">Retry</button>
+        <noscript>Please enable JavaScript to play.</noscript>
+      </main>
+    </div>
+    <script>
+      function showBootRetry() {
+        const shell = document.getElementById('k-boot')
+        if (!shell) return
+        shell.querySelector('span').textContent = 'Still waiting for game files. Check your connection.'
+        shell.querySelector('button').hidden = false
+        shell.querySelector('i').hidden = true
+      }
+      window.addEventListener('vite:preloadError', showBootRetry)
+      window.addEventListener('error', event => {
+        if (event.target instanceof HTMLScriptElement) showBootRetry()
+      }, true)
+      window.setTimeout(showBootRetry, 15000)
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

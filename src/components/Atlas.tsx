@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { soundFrame } from '../audio/cues'
-import { missionsFor } from '../data/missions'
+import { missionsFor, routeFor } from '../data/missions'
 import { destinations } from '../data/destinations'
 import { unlocked, type Game } from '../services/game'
 import { bound, buildings, garden, lawns, roads, spots, solids, waterfront, type Point } from '../world/layout'
@@ -109,7 +109,7 @@ export function mapDrawing(
       ctx.font = '1000 1.65px "Nunito Variable", sans-serif'
       ctx.textAlign = 'center'
       ctx.fillStyle = chosen || open ? '#103238' : '#ffffff'
-      ctx.fillText(String(i + 1), s.x, s.z + 0.55)
+      ctx.fillText(String(routeFor(game).indexOf(i) + 1), s.x, s.z + 0.55)
       if (!full) {
         ctx.font = '900 .8px "Nunito Variable", sans-serif'
         ctx.strokeStyle = '#0c3334'

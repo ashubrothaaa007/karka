@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest'
 import { matchesTurn, missions, missionsFor } from '../src/data/missions'
 import { hasUtterance, parseAssessment, validateAssessment, weights } from '../supabase/functions/tea/contract'
 import { evaluate, getTip, transcribe, unclear } from '../src/services/voice'
-import { createHandler } from '../supabase/functions/tea/server'
+import { createHandler } from './offline-edge'
 
 const gatewayToken = 'local-test'.repeat(4)
 const apiKey = 'test-key'
@@ -114,10 +114,10 @@ test('empty or missing speech is never sent for scoring, including recognizer se
   try {
     for (const transcript of ['', '  ', '. . .', '???', '[silence]', '<unk>', 'No speech detected.', '🎤', '\u200d']) {
       expect(hasUtterance(transcript)).toBe(false)
-      await expect(evaluate(0, 0, transcript, [], signal)).rejects.toThrow(unclear)
+      await expect(evaluate(0, 0, transcript, [], signal, undefined, 'ml')).rejects.toThrow(unclear)
       expect(fetcher).not.toHaveBeenCalled()
       fetcher.mockResolvedValueOnce(Response.json({ transcript }))
-      await expect(transcribe(new Blob(), signal)).rejects.toThrow(unclear)
+      await expect(transcribe(new Blob(), signal, 'ml')).rejects.toThrow(unclear)
       fetcher.mockClear()
     }
     expect(hasUtterance('120')).toBe(true)
@@ -141,6 +141,9 @@ test('mission context comes from the server and only the last four exchanges are
     expect(url).toBe('https://api.sarvam.ai/v1/chat/completions')
     const body = JSON.parse(String(init?.body))
     expect(body.model).toBe('sarvam-105b')
+    const bridge = 'மலையாளத்தில் ‘குறச்சு’ என்றால் தமிழில் ‘கொஞ்சம்’ என்று பொருள்.'
+    expect(body.messages[0].content).toContain(bridge)
+    expect(parseAssessment({ ...assessment, vocabularyTa: bridge }, 'ml').vocabularyTa).toBe(bridge)
     expect(JSON.parse(body.messages[1].content)).toMatchObject({
       role: mission.npc + ', ' + mission.role, objective: mission.turns[1].goal,
       previous: [{ learner: history[0].learner, npc: history[0].biju }],

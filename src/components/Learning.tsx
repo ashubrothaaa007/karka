@@ -1,7 +1,9 @@
+import { ActivityLink } from './ActivityLink'
+import { unitGames } from '../data/arcade'
 import { ToolButton } from './ToolButton'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Gift, Headphones, MapPin, Mic, Play, RotateCcw, Square, Volume2, X } from 'lucide-react'
-import { missionsFor } from '../data/missions'
+import { inStory, routeMissions, missionsFor } from '../data/missions'
 import { unitsFor, type Vocab } from '../data/vocabulary'
 import { activity, dateKey, logDay, unlocked } from '../services/game'
 import { wordPractice, type WordPractice } from '../services/wordPractice'
@@ -26,8 +28,11 @@ import {
 } from '../services/study'
 import { Kili } from './Art'
 import { Journey } from './Journey'
+import { CityIntro } from './ChennaiIntro'
 import { Rehearsal } from './Rehearsal'
 import { Listen, useStudyAudio } from './StudyAudio'
+import { RecordingDuration } from './RecordingDuration'
+import { RetryVoice } from './VoiceStatus'
 import '../styles/study.css'
 
 type Drill = Pick<StudyProps, 'game' | 'update'> & { next: () => void }
@@ -43,12 +48,14 @@ type Session = {
 function Card({ game, update, next, word, position }: Drill & { word: Vocab; position: string }) {
   const audio = useStudyAudio(game.live, undefined, game.course)
   const [phase, setPhase] = useState<WordPractice>('idle')
-  const [local] = useState(() => wordPractice(setPhase))
+  const [problem, setProblem] = useState('')
+  const [local] = useState(() => wordPractice(setPhase, undefined, setProblem))
   const failed = phase === 'error' || phase === 'playbackError'
   const busy = phase !== 'idle' && phase !== 'ready' && !failed
   useEffect(() => {
     const clear = () => {
       local.clear()
+      setProblem('')
       setPhase('idle')
     }
     const hide = () => { if (document.hidden) clear() }
@@ -84,13 +91,14 @@ function Card({ game, update, next, word, position }: Drill & { word: Vocab; pos
               <Square /> {phase === 'recording' ? 'Stop recording' : phase === 'playing' ? 'Stop replay' : 'Cancel'}
             </button>
           ) : (
-            <button className="ks-btn" disabled={!!audio.playing} onClick={() => {
+            <button className="ks-btn" onClick={() => {
               audio.stop()
               void local.record()
             }}>
               <Mic /> {phase === 'ready' ? 'Record again' : failed ? 'Retry recording' : 'Record & compare'}
             </button>
           )}
+          {phase === 'recording' && <button className="ks-btn" onClick={local.cancel}>Cancel recording</button>}
           {phase === 'ready' && (
             <button className="ks-btn ks-bright" disabled={!!audio.playing} onClick={() => {
               audio.stop()
@@ -101,15 +109,17 @@ function Card({ game, update, next, word, position }: Drill & { word: Vocab; pos
           )}
         </div>
         <small role="status">
-          {phase === 'error' ? 'Check microphone access and try again, or say it aloud without recording.'
+          {problem || (phase === 'error' ? 'Check microphone access and try again, or say it aloud without recording.'
             : phase === 'playbackError' ? 'Your clip couldn’t play. Try recording again or continue without it.'
             : phase === 'permission' ? 'Allow microphone access to start.'
             : phase === 'recording' ? 'Listening… Say the word, then stop.'
             : phase === 'processing' ? 'Preparing your recording…'
             : phase === 'playing' ? 'Playing your recording…'
             : phase === 'ready' ? 'Compare with Listen. Your clip clears when you leave.'
-            : 'Your clip stays on this device until you leave this word.'}
+            : 'Your clip stays on this device until you leave this word.')}
+          {phase === 'recording' && <> <RecordingDuration/></>}
         </small>
+        {!game.live && !busy && <RetryVoice/>}
       </div>
       <div className="ks-side">
         <Kili
@@ -118,7 +128,7 @@ function Card({ game, update, next, word, position }: Drill & { word: Vocab; pos
           scarf={game.scarf}
           flower={game.accessory === 'bloom'}
         />
-        <p className="ks-label">At {missionsFor(game.course)[word.mission].place}</p>
+        <p className="ks-label">{inStory(game, word.mission) ? 'Example from ' : 'At '}{missionsFor(game.course)[word.mission].place}</p>
         <b className="ks-example" lang={game.course}>
           {example.ml}
         </b>
@@ -230,7 +240,7 @@ function Match({ game, update, next, word, position }: Drill & { word: Vocab; po
 }
 
 function Arrange({ game, next, index, phrase }: Drill & { index: number; phrase: number }) {
-  const turn = missionsFor(game.course)[index].turns[phrase]
+  const turn = routeMissions(game)[index].turns[phrase]
   const parts = turn.reply.ml.split(' ')
   const [order] = useState(() => {
     const ids = shuffle(parts.map((_, i) => i))
@@ -297,7 +307,7 @@ function Arrange({ game, next, index, phrase }: Drill & { index: number; phrase:
 }
 
 function Challenge({ game, index, step, next }: Drill & { index: number; step: number }) {
-  const mission = missionsFor(game.course)[index]
+  const mission = routeMissions(game)[index]
   const turn = mission.turns[step]
   const audio = useStudyAudio(game.live, index, game.course)
   const [answer, setAnswer] = useState<number>()
@@ -355,14 +365,15 @@ function Challenge({ game, index, step, next }: Drill & { index: number; step: n
   )
 }
 
-type Props = StudyProps & { practice?: number; initialUnit?: number }
+type Props = StudyProps & { practice?: number; initialUnit?: number; reviewStep?: number }
 
 export function Learning(props: Props) {
-  // Remount the lesson and its audio if a restored save changes destination.
-  return <CourseLearning key={props.game.course} {...props} />
+  // A revision opened from the path needs a fresh session, even in the same city.
+  const sessionKey = [props.game.course, props.practice, props.reviewStep].join('/')
+  return <CourseLearning key={sessionKey} {...props} />
 }
 
-function CourseLearning({ game, update, track, onClose, practice, initialUnit }: Props) {
+function CourseLearning({ game, update, track, onClose, practice, initialUnit, review, reviewStep }: Props) {
   const units = unitsFor(game.course)
   const [session, setSession] = useState<Session | null>(() => {
     if (practice === undefined) return null
@@ -401,6 +412,7 @@ function CourseLearning({ game, update, track, onClose, practice, initialUnit }:
         track={track}
         onClose={onClose}
         initialUnit={unit}
+        review={review}
         start={(n) => start(n)}
         daily={() => start(dailyNode(game), true)}
       />
@@ -408,7 +420,7 @@ function CourseLearning({ game, update, track, onClose, practice, initialUnit }:
 
   const { node, step, words, result, daily } = session
   const { index, kind, total } = node
-  const mission = missionsFor(game.course)[index]
+  const mission = routeMissions(game)[index]
   const position = step + 1 + ' of ' + total
   const back = () => setSession(null)
   const follow = recommended(game)
@@ -447,7 +459,8 @@ function CourseLearning({ game, update, track, onClose, practice, initialUnit }:
             <ArrowLeft /> Path
           </button>
           <div>
-            <p className="ks-label">{mission.title}</p>
+            <p className="ks-label">{inStory(game, index) && ['words', 'listen', 'review'].includes(kind)
+              ? 'City vocabulary · ' + units[index].title : mission.title}</p>
             <h2>{node.title}</h2>
           </div>
           <button type="button" aria-label="Close lesson" className="ks-btn" onClick={onClose}>
@@ -459,6 +472,7 @@ function CourseLearning({ game, update, track, onClose, practice, initialUnit }:
             <i key={i} className={i <= step ? 'is-active' : ''} />
           ))}
         </div>
+        {!result && kind === 'words' && step === 0 && !daily && <CityIntro course={game.course} unit={index} />}
         {result ? (
           <div className="ks-drill ks-win" role="status">
             <Kili size={135} mood="celebrating" {...outfit} />
@@ -479,11 +493,16 @@ function CourseLearning({ game, update, track, onClose, practice, initialUnit }:
             )}
             <p>
               {kind === 'words' && canVisit
-                ? 'Meet ' + mission.npc + ' at ' + mission.place + ' to use your new words.'
+                ? inStory(game, index)
+                  ? 'Story task with ' + mission.npc + ' · ' + mission.objective
+                  : 'Meet ' + mission.npc + ' at ' + mission.place + ' to use your new words.'
                 : kind === 'review'
                   ? 'Check your next review date in Progress.'
                   : follow.description}
             </p>
+            {(kind === 'words' || kind === 'review') && <div className="ka-opportunities">
+              {unitGames[index].map(id=><ActivityLink key={id} id={id}/>)}
+            </div>}
             <div className="ks-actions">
               <button className="ks-btn" onClick={back}>
                 Back to path
@@ -515,7 +534,7 @@ function CourseLearning({ game, update, track, onClose, practice, initialUnit }:
         ) : kind === 'listen' || kind === 'review' ? (
           <Match key={step} {...drill} word={words[step]} position={position} />
         ) : kind === 'build' ? (
-          <Arrange key={step} {...drill} index={index} phrase={buildPhrases(index, game.course)[step]} />
+          <Arrange key={step} {...drill} index={index} phrase={buildPhrases(index, game.course, game.adventure)[step]} />
         ) : kind === 'challenge' ? (
           <Challenge key={step} {...drill} index={index} step={step} />
         ) : (
@@ -523,7 +542,7 @@ function CourseLearning({ game, update, track, onClose, practice, initialUnit }:
             game={game}
             update={update}
             index={index}
-            step={session.practice ? game.steps[index] : units[index].phrase}
+            step={session.practice ? reviewStep ?? game.steps[index] : units[index].phrase}
             finish={next}
           />
         )}

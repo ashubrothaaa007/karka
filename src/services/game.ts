@@ -1,6 +1,8 @@
+import { validStickers, type Stickers } from '../data/arcade'
 import type { Language } from '../data/tea'
 import { courses, type Course } from '../data/destinations'
-import { missionsFor } from '../data/missions'
+import { cityRoute, inStory, matchesTurn, missionsFor, routeFor, routeMissions } from '../data/missions'
+import { storyOrder } from '../../supabase/functions/tea/story'
 import { spawn, spots } from '../world/layout'
 import { canStand } from '../world/motion'
 import { readProgress, teaReward } from './storage'
@@ -15,6 +17,7 @@ export const avatars = [
 type Day = { words: string[]; sentences: number; conversations: number; challenge: number }
 
 export type HistoryEntry = {
+  story?: boolean
   step?: number
   source?: 'conversation' | 'practice'
   assessment?: Assessment
@@ -52,9 +55,20 @@ export type CourseProgress = Pick<
   | 'lessons'
   | 'position'
   | 'phrases'
+  | 'adventure'
+  | 'stickers'
 >
+type RouteSave = { steps: number[]; completed: number[]; target: number }
+type Adventure = {
+  active: boolean
+  paused: RouteSave
+  order?: ReturnType<typeof storyOrder>
+}
 export type SavedPhrase = { native: string; meaning: string; roman: string }
 export type Game = {
+  adventure?: Adventure
+  stickers?: Stickers
+  arcadeDay?: string
   phrases?: SavedPhrase[]
   course: Course
   parked: Partial<Record<Course, CourseProgress>>
@@ -135,6 +149,8 @@ export function newGame(): Game {
 
 function snapshot(g: CourseProgress): CourseProgress {
   const {
+    adventure,
+    stickers,
     language,
     phrases = [],
     path,
@@ -150,6 +166,8 @@ function snapshot(g: CourseProgress): CourseProgress {
     position,
   } = g
   return {
+    adventure,
+    stickers,
     language,
     phrases,
     path,
@@ -168,7 +186,10 @@ function snapshot(g: CourseProgress): CourseProgress {
 
 export function progressFor(g: Game, course: Course): CourseProgress {
   if (course === g.course) return snapshot(g)
-  return snapshot(g.parked[course] ?? newGame())
+  if (g.parked[course]) return snapshot(g.parked[course])
+  // Follow the selected route on a first visit. Never copy progress across cities.
+  const fresh = newGame()
+  return snapshot(g.adventure?.active ? toggleAdventure(fresh) : fresh)
 }
 
 export function editPhrasebook(g: Game, course: Course, entry: SavedPhrase, remove = false): Game {
@@ -213,8 +234,51 @@ export function equip(game: Game, id: string): Game {
   return { ...game, coins, owned: bought ? game.owned : [...game.owned, id], [item.type]: id }
 }
 
-export const unlocked = (g: Game, i: number) =>
-  !!spots[i] && (i === 0 || i >= storyCount || g.completed.includes(i - 1))
+function openOnRoute(route: number[], completed: number[], i: number) {
+  const pos = route.indexOf(i)
+  return pos >= 0 && (pos === 0 || pos >= storyCount || completed.includes(route[pos - 1]))
+}
+export const unlocked = (g: Game, i: number) => openOnRoute(routeFor(g), g.completed, i)
+// A shared wallet pays each stop once. Counts outside a specific itinerary
+// must include those receipts even when the player switches routes.
+export function completedStops(g: Pick<CourseProgress,'completed'|'adventure'>) {
+  return new Set([...g.completed,...(g.adventure?.paused.completed ?? [])]).size
+}
+
+export const rewarded = (g: Pick<CourseProgress, 'completed' | 'adventure'>, i: number) =>
+  g.completed.includes(i) || !!g.adventure?.paused.completed.includes(i)
+
+// Preserve the other route's six conversation checkpoints. Optional encounters,
+// vocabulary, chests, history and the wallet remain shared within this course.
+export function toggleAdventure(g: Game): Game {
+  const active = !g.adventure?.active
+  const paused = {
+    steps: g.steps.slice(0, storyCount),
+    completed: g.completed.filter(i => i < storyCount),
+    target: g.target,
+  }
+  const next = g.adventure?.paused ?? { steps: Array(storyCount).fill(0), completed: [], target: cityRoute[0] }
+  return {
+    ...g,
+    adventure: { active, paused, order: g.adventure?.order },
+    steps: [...next.steps, ...g.steps.slice(storyCount)],
+    completed: [...next.completed, ...g.completed.filter(i => i >= storyCount)],
+    target: next.target,
+  }
+}
+
+// When resuming from a replay or a side quest, guide the learner to the
+// next unfinished level without resetting either conversation checkpoint.
+export function cityStoryFocus(g: Game) {
+  const completed = g.adventure?.active ? g.completed : g.adventure?.paused.completed ?? []
+  const level = cityRoute.slice(0, storyCount).findIndex(i => !completed.includes(i))
+  return { index: cityRoute[level < 0 ? storyCount - 1 : level], finished: level < 0 }
+}
+
+export function followCityStory(g: Game): Game {
+  const current = g.adventure?.active ? g : toggleAdventure(g)
+  return { ...current, target: cityStoryFocus(current).index }
+}
 export const level = (g: Game) => 1 + Math.floor(g.xp / 250)
 
 export function dateKey(d = new Date()) {
@@ -259,31 +323,44 @@ export function recordAttempt(game: Game, entry: HistoryEntry): Game {
   return { ...logDay(activity(game), 'sentences'), history: [...game.history, entry].slice(-500) }
 }
 
+function passedTurn(game: Game, index: number, step: number) {
+  const last = game.history.at(-1)
+  if (!last?.passed || last.mission !== index || last.source === 'practice' ||
+    (last.step !== undefined && last.step !== step) || game.steps[index] !== step ||
+    !!last.story !== inStory(game, index) || !hasUtterance(last.reply)) return false
+  if (!last.story) return true
+  if (last.source !== 'conversation' || last.step !== step) return false
+  return last.live
+    ? last.assessment?.intent === 'met' && validateAssessment(last.assessment, game.course)
+    : matchesTurn(routeMissions(game)[index].turns[step], last.reply)
+}
+
+export function continueTurn(game: Game, index: number, step: number): Game {
+  if (!unlocked(game, index) || game.history.at(-1)?.finished || !passedTurn(game, index, step) ||
+      step + 1 >= routeMissions(game)[index].turns.length) return game
+  return { ...game, steps: game.steps.map((v, i) => i === index ? step + 1 : v) }
+}
+
 export function complete(game: Game, index: number): Game {
   if (!unlocked(game, index)) return game
-  const missions = missionsFor(game.course)
-  const last = game.history.at(-1)
-  if (
-    game.steps[index] !== missions[index].turns.length - 1 ||
-    !last?.passed ||
-    last.mission !== index ||
-    last.source === 'practice' ||
-    (last.step !== undefined && last.step !== game.steps[index]) ||
-    !hasUtterance(last.reply)
-  )
-    return game
+  const missions = routeMissions(game)
+  const last = game.history.at(-1)!
+  if (!passedTurn(game, index, missions[index].turns.length - 1)) return game
   const steps = game.steps.map((s, i) => (index === i ? 0 : s))
-  const replay = game.completed.includes(index)
   if (last.finished) return { ...game, steps }
-  const completed = replay ? game.completed : [...game.completed, index]
-  const next = missions.findIndex((_, i) => !completed.includes(i))
+  const replay = rewarded(game, index)
+  const completed = game.completed.includes(index) ? game.completed : [...game.completed, index]
+  const next = routeFor(game).find(i => !completed.includes(i))
   return {
     ...logDay(game, 'conversations'),
+    adventure: game.adventure?.active && index === 4
+      ? { ...game.adventure, order: storyOrder(game.course) }
+      : game.adventure,
     conversations: game.conversations + 1,
     history: [...game.history.slice(0, -1), { ...last, finished: true }],
     completed,
     steps,
-    target: next < 0 ? index : next,
+    target: next ?? index,
     xp: game.xp + (replay ? 0 : missions[index].xp),
     coins: game.coins + (replay ? 0 : missions[index].coins),
     coinsEarned: game.coinsEarned + (replay ? 0 : missions[index].coins),
@@ -295,6 +372,7 @@ export function validGame(data: unknown): data is Game {
   const g = data as Game
   if (!courses.includes(g.course) || !g.parked || typeof g.parked !== 'object' || Array.isArray(g.parked))
     return false
+  if (g.arcadeDay !== undefined && (typeof g.arcadeDay !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(g.arcadeDay))) return false
   if (!validActive(g)) return false
   for (const key of Object.keys(g.parked)) {
     const course = key as Course
@@ -306,14 +384,34 @@ export function validGame(data: unknown): data is Game {
 }
 
 function validActive(g: Game) {
+  if (!validStickers(g.stickers)) return false
   // Save checks must never need to load inactive destinations.
   const sizes = g.course === 'ml' || g.course === 'ta'
     ? missionsFor(g.course).map(m => m.turns.length)
     : [4, 3, 3, 3, 3, 3, 2, 2]
+  // The connected restaurant scene adds a final question about directions.
+  const turnCount = (i: number, story?: boolean) => sizes[i] + Number(!!story && i === 5)
   const count = (n: number) => Number.isSafeInteger(n) && n >= 0
   const list = (ids: number[]) =>
     Array.isArray(ids) && ids.every((i) => count(i) && !!spots[i]) && new Set(ids).size === ids.length
   const record = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v)
+  if (g.adventure !== undefined) {
+    const a = g.adventure
+    if (!record(a) || typeof a.active !== 'boolean' || !record(a.paused)) return false
+    const { completed, steps, target } = a.paused
+    const route = a.active ? routeFor({}) : cityRoute
+    if (!list(completed) || !completed.every(i => i < storyCount && openOnRoute(route, completed, i)) ||
+        !Array.isArray(steps) || steps.length !== storyCount || !steps.every((s, i) => count(s) && s < turnCount(i, !a.active)) ||
+        !openOnRoute(route, completed, target)) return false
+    const hasSlip = (a.active ? g.completed : completed)
+    if (!list(hasSlip) || hasSlip.includes(4) !== !!a.order) return false
+    if (a.order !== undefined) {
+      const expected = storyOrder(g.course)
+      if (!record(a.order) || Object.keys(a.order).length !== 4 ||
+          a.order.quantity !== expected.quantity || a.order.item !== expected.item ||
+          a.order.sugar !== expected.sugar || a.order.extra !== expected.extra) return false
+    }
+  }
   return (
     typeof g.name === 'string' &&
     typeof g.profileReady === 'boolean' &&
@@ -349,7 +447,7 @@ function validActive(g: Game) {
     unlocked(g, g.target) &&
     Array.isArray(g.steps) &&
     g.steps.length === sizes.length &&
-    g.steps.every((s, i) => count(s) && s < sizes[i]) &&
+    g.steps.every((s, i) => count(s) && s < turnCount(i, g.adventure?.active)) &&
     Array.isArray(g.history) &&
     g.history.length <= 500 &&
     g.history.every(
@@ -361,7 +459,8 @@ function validActive(g: Game) {
         typeof e.passed === 'boolean' &&
         typeof e.spoken === 'boolean' &&
         typeof e.live === 'boolean' &&
-        (e.step === undefined || (count(e.step) && e.step < sizes[e.mission])) &&
+        (e.story === undefined || (typeof e.story === 'boolean' && (!e.story || e.mission < storyCount))) &&
+        (e.step === undefined || (count(e.step) && e.step < turnCount(e.mission, e.story))) &&
         (e.transcript === undefined || typeof e.transcript === 'string') &&
         (e.assessment === undefined || validateAssessment(e.assessment, g.course)) &&
         (e.archivedAssessment === undefined ||
@@ -475,16 +574,22 @@ export function readGame(): { game: Game; returning: boolean } {
     game.target = 1
     game.xp = teaReward
   } else game.steps[0] = Math.min(old.step, missionsFor('ml')[0].turns.length - 1)
-  return { game, returning: false }
+  // Existing city saves returned above keep their selected route. A legacy
+  // tea lesson with progress must also resume on its own original turn.
+  return { game: old.completed || old.step ? game : followCityStory(game), returning: false }
 }
 // Another tab can save a different destination while the pack loads.
-export async function prepareSavedCourse(load: (course: Course) => Promise<void>) {
-  let course = readGame().game.course
+export async function prepareSavedCourse(
+  load: (course: Course) => Promise<void>,
+  preparing?: (game: Game) => void,
+) {
+  let snapshot = readGame()
   for (;;) {
-    await load(course)
-    const latest = readGame().game.course
-    if (latest === course) return
-    course = latest
+    const { game } = snapshot
+    preparing?.(game)
+    await load(game.course)
+    snapshot = readGame()
+    if (snapshot.game.course === game.course) return snapshot
   }
 }
 

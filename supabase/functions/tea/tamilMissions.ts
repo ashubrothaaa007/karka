@@ -17,7 +17,7 @@ export const tamilMissions: Mission[] = [
         goal: 'Order one tea',
         owner: line('வணக்கம்! என்ன வேணும்?', 'Vanakkam! Enna venum?', 'Hello! What would you like?'),
         reply: line('அண்ணா, ஒரு டீ கொடுங்க.', 'Annaa, oru tea kodunga.', 'One tea, please.'),
-        tip: '“Annaa” means older brother. It’s a friendly way to address a man at a stall. “Kodunga” is a polite request.',
+        tip: '“Annaa” means older brother, a friendly address at the stall. “Kodunga” is polite. “Tea” is a loanword. Hold the long ee sound.',
         alternatives: ['ஒரு டீ', 'ஒரு டீ வேணும்', 'ஒரு டீ வேண்டும்', 'ஒரு டீ கொடுங்கள்', 'எனக்கு ஒரு டீ வேணும்', 'ஒரு தேநீர் கொடுங்கள்', 'எனக்கு ஒரு தேநீர் வேண்டும்', 'டீ ஒண்ணு கொடுங்க', 'oru tea', 'oru tea venum', 'enakku oru tea venum', 'oru tea kudunga', 'oru theeneer kodungal'],
       },
       {
@@ -54,7 +54,7 @@ export const tamilMissions: Mission[] = [
         goal: 'Ask for a ride to Chennai Central or ask the fare there',
         owner: line('ஆட்டோ வேணுமா? எங்க போகணும்?', 'Auto venumaa? Enga poganum?', 'Need an auto? Where to?'),
         reply: line('சென்ட்ரல் போக எவ்வளவு ஆகும்?', 'Central poga evvalavu aagum?', 'How much to go to Central?'),
-        tip: '“Poga” means to go. Put the destination before it, as in “Central poga”.',
+        tip: '“Poga” means to go. Hold the o sound. Put the destination first, as in “Central poga”. “Central” keeps the English station name.',
         alternatives: ['சென்ட்ரல் போகணும்', 'சென்ட்ரல் போவீங்களா', 'சென்னை சென்ட்ரலுக்குப் போக வேண்டும்', 'சென்ட்ரல் போக எவ்ளோ', 'சென்னை சென்ட்ரலுக்குச் செல்ல எவ்வளவு ஆகும்', 'சென்ட்ரல் வரீங்களா', 'central poganum', 'central poga evlo', 'central povingala', 'chennai central poganum'],
       },
       {
@@ -68,7 +68,7 @@ export const tamilMissions: Mission[] = [
         goal: 'Ask how long it takes',
         owner: line('சரி, நூற்றி ஐம்பது ரூபாய் கொடுங்க.', 'Sari, nootri aimbadhu roobaai kodunga.', 'All right, ₹150 it is.'),
         reply: line('எவ்வளவு நேரம் ஆகும்?', 'Evvalavu neram aagum?', 'How long will it take?'),
-        tip: 'Add “neram” after “evvalavu” to ask about time instead of price.',
+        tip: 'Add “neram” after “evvalavu” to ask about time. Hold the first vowel in “neram”.',
         alternatives: ['எவ்ளோ நேரம் ஆகும்', 'எவ்வளவு நேரமாகும்', 'எவ்வளவு நேரம் எடுக்கும்', 'எத்தனை நிமிடம் ஆகும்', 'evlo neram aagum', 'evvalavu neram edukkum'],
       },
       {
@@ -99,14 +99,14 @@ export const tamilMissions: Mission[] = [
         owner: line('கிலோ நாற்பது ரூபாய். எவ்வளவு வேணும்?', 'Kilo naarpadhu roobaai. Evvalavu venum?', 'Forty rupees a kilo. How much would you like?'),
         reply: line('அரை கிலோ கொடுங்க.', 'Arai kilo kodunga.', 'Half a kilo, please.'),
         tip: '“Arai” means half. You can use “arai kilo” for any produce sold by weight.',
-        alternatives: ['அரை கிலோ', 'அரை கிலோ வேணும்', 'அரை கிலோ கொடுங்கள்', 'அரை கிலோ தக்காளி கொடுங்க', 'அரைக் கிலோ தக்காளி வேண்டும்', 'அஞ்சு நூறு கிராம்', 'ஐநூறு கிராம் கொடுங்க', 'arai kilo', 'ara kilo kudunga', 'arai kilo venum'],
+        alternatives: ['அரை கிலோ', 'அரை கிலோ வேணும்', 'அரை கிலோ கொடுங்கள்', 'அரை கிலோ தக்காளி கொடுங்க', 'தக்காளி அரை கிலோ கொடுங்க', 'அரைக் கிலோ தக்காளி கொடுங்க', 'அரைக் கிலோ தக்காளி வேண்டும்', 'அஞ்சு நூறு கிராம்', 'ஐநூறு கிராம் கொடுங்க', 'arai kilo', 'ara kilo kudunga', 'arai kilo venum'],
       },
       {
         goal: 'Ask for one bunch of coriander too',
         owner: line('கொத்தமல்லி கட்டு பத்து ரூபாய். வேணுமா?', 'Koththamalli kattu paththu roobaai. Venumaa?', 'Coriander is ten rupees a bunch. Want some?'),
         reply: line('ஒரு கட்டு கொத்தமல்லியும் கொடுங்க.', 'Oru kattu koththamalliyum kodunga.', 'One bunch of coriander too, please.'),
         tip: '“Kattu” is a bunch. Adding “-yum” to “koththamalli” asks for coriander as well.',
-        alternatives: ['ஒரு கட்டு', 'ஒரு கட்டு கொடுங்க', 'ஒரு கட்டு கொத்தமல்லி கொடுங்க', 'கொத்தமல்லி ஒரு கட்டு வேண்டும்', 'ஒரு கட்டு கொத்தமல்லி கொடுங்கள்', 'ஒரு கட்டு வேணும்', 'oru kattu', 'oru kattu kothamalli kudunga', 'oru kattu kodunga'],
+        alternatives: ['ஒரு கட்டு', 'ஒரு கட்டு கொடுங்க', 'ஒரு கட்டு கொத்தமல்லி கொடுங்க', 'கொத்தமல்லி ஒரு கட்டு வேண்டும்', 'கொத்தமல்லி ஒரு கட்டு கொடுங்க', 'ஒரு கட்டு கொத்தமல்லி கொடுங்கள்', 'ஒரு கட்டு வேணும்', 'oru kattu', 'oru kattu kothamalli kudunga', 'oru kattu kodunga'],
       },
     ],
     goodbye: line('இந்தாங்க! மொத்தம் முப்பது ரூபாய்.', 'Indhaanga! Moththam muppadhu roobaai.', 'Here you go! Thirty rupees in all.'),
@@ -121,14 +121,14 @@ export const tamilMissions: Mission[] = [
         goal: 'Ask which bus goes to Marina Beach',
         owner: line('எங்க போகணும்?', 'Enga poganum?', 'Where do you need to go?'),
         reply: line('மெரினா பீச் போக எந்த பஸ்?', 'Marina Beach poga endha bus?', 'Which bus goes to Marina Beach?'),
-        tip: '“Endha” goes before a noun to ask which one. “Perundhu” is the formal word for bus.',
+        tip: '“Endha” goes before a noun to ask which one. “Perundhu” is the formal word for bus. Hold the first e sound.',
         alternatives: ['எந்த பஸ் மெரினா பீச் போகும்', 'மெரினா கடற்கரைக்கு எந்தப் பேருந்து செல்லும்', 'இந்த பஸ் மெரினா பீச் போகுமா', 'மெரினா போக எந்த பஸ்', 'மெரினா பீச்சுக்கு எந்த பஸ்', 'marina poga endha bus', 'marina beach poga entha bus', 'indha bus marina beach poguma'],
       },
       {
         goal: 'Buy one ticket to Marina',
         owner: line('இந்த பஸ்தான். எத்தனை டிக்கெட்?', 'Indha bus dhaan. Eththanai ticket?', 'This one! How many tickets?'),
         reply: line('மெரினாவுக்கு ஒரு டிக்கெட் கொடுங்க.', 'Marinaavukku oru ticket kodunga.', 'One ticket to Marina, please.'),
-        tip: '“Marinaavukku” means to Marina. “Oru” comes before the thing you’re counting.',
+        tip: '“Marinaavukku” means to Marina. Say “oru” before “ticket”, an English loanword.',
         alternatives: ['ஒரு டிக்கெட்', 'ஒரு டிக்கெட் கொடுங்க', 'ஒரு டிக்கெட் வேணும்', 'மெரினாவுக்கு ஒரு பயணச்சீட்டு கொடுங்கள்', 'ஒண்ணு', 'oru ticket', 'oru ticket kudunga', 'marinakku oru ticket'],
       },
       {
@@ -164,7 +164,7 @@ export const tamilMissions: Mission[] = [
       {
         goal: 'Confirm you should go straight and turn left',
         owner: line('நேரா போய் இடது பக்கம் திரும்புங்க.', 'Neraa poi idadhu pakkam thirumbunga.', 'Go straight, then turn left.'),
-        reply: line('நேரா போய் இடது பக்கம், சரியா?', 'Neraa poi idadhu pakkam, sariyaa?', 'Straight ahead and then left, right?'),
+        reply: line('நேரா போய் இடது பக்கம், சரியா?', 'Neraa poi idadhu pakkam, sariyaa?', 'Straight ahead and then left, is that correct?'),
         tip: '“Idadhu” means left and “valadhu” means right. Use “sariyaa?” to check that you heard correctly.',
         alternatives: ['நேராகச் சென்று இடதுபுறம் திரும்ப வேண்டும் சரியா', 'நேரா போய் இடது பக்கம் தானே', 'நேரா போய் லெஃப்ட் தானே', 'நேரா போய் இடதுபுறம் சரியா', 'nera poi idathu pakkam sariya', 'nera poi left thaane'],
       },
@@ -181,7 +181,7 @@ export const tamilMissions: Mission[] = [
         goal: 'Order dosa, idli or another local breakfast',
         owner: line('இட்லி, தோசை, பொங்கல் இருக்கு. என்ன வேணும்?', 'Idli, dosai, pongal irukku. Enna venum?', 'We have idli, dosa and pongal. What would you like?'),
         reply: line('ஒரு மசாலா தோசை கொடுங்க.', 'Oru masaalaa dosai kodunga.', 'One masala dosa, please.'),
-        tip: '“Kodunga” follows the dish. To order two idlis instead, try “rendu idli kodunga”.',
+        tip: '“Kodunga” follows the dish. Hold the o sound in “dosai”. For two idlis, try “rendu idli kodunga”.',
         alternatives: ['ஒரு மசாலா தோசை கொடுங்கள்', 'ஒரு தோசை வேணும்', 'ஒரு தோசை கொடுங்க', 'மசாலா தோசை', 'தோசை', 'ரெண்டு இட்லி கொடுங்க', 'இரண்டு இட்லி கொடுங்கள்', 'இட்லி வேணும்', 'இட்லி', 'ஒரு பொங்கல் கொடுங்க', 'பொங்கல்', 'oru masala dosa kudunga', 'oru dosa', 'rendu idli kodunga', 'idli', 'pongal', 'oru pongal kudunga'],
       },
       {
@@ -212,7 +212,7 @@ export const tamilMissions: Mission[] = [
         owner: line('சுண்டல் வாங்குறீங்களா?', 'Sundal vaangureengalaa?', 'Would you like some sundal?'),
         reply: line('ஒரு பொட்டலம் சுண்டல் கொடுங்க.', 'Oru pottalam sundal kodunga.', 'One packet of sundal, please.'),
         tip: '“Pottalam” means a small parcel. At the beach, sundal often comes wrapped in paper.',
-        alternatives: ['ஒரு சுண்டல்', 'ஒரு பொட்டலம் கொடுங்க', 'சுண்டல் ஒரு பொட்டலம் வேண்டும்', 'ஒரு பொட்டலம் சுண்டல் கொடுங்கள்', 'ஒரு பாக்கெட் சுண்டல் கொடுங்க', 'oru sundal', 'oru packet sundal kudunga', 'oru pottalam kodunga'],
+        alternatives: ['ஒரு சுண்டல்', 'ஒரு பொட்டலம் கொடுங்க', 'சுண்டல் ஒரு பொட்டலம் வேண்டும்', 'சுண்டல் ஒரு பொட்டலம் கொடுங்க', 'ஒரு பொட்டலம் சுண்டல் கொடுங்கள்', 'ஒரு பாக்கெட் சுண்டல் கொடுங்க', 'oru sundal', 'oru packet sundal kudunga', 'oru pottalam kodunga'],
       },
       {
         goal: 'Say whether you want raw mango',

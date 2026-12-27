@@ -1,9 +1,15 @@
 import { randomBytes } from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
+import { mkdirSync } from 'node:fs'
+import { Readable } from 'node:stream'
 import { setTimeout as delay } from 'node:timers/promises'
+import { ledgerConfigured } from '../supabase/functions/tea/credits.ts'
+import { paidLessonsReleased, voiceAgentsReleased } from '../supabase/functions/tea/release.ts'
+import { localTea } from '../api/tea.ts'
+import { createGuestQuota } from './guest-quota.ts'
 
-// Pass both credentials over stdin, never via Docker arguments or image metadata.
+// Pass server credentials over stdin, never via Docker arguments or image metadata.
 const gateway = randomBytes(32).toString('hex')
 const container = 'karka-tea-' + process.pid
 const alt = process.argv.includes('--alternate')
@@ -13,17 +19,25 @@ const endpoint = 'http://127.0.0.1:' + edgePort + '/functions/v1/tea'
 const host = '127.0.0.1:' + port
 const origin = 'http://' + host
 function launch() {
+  if (!paidLessonsReleased) throw Error('Paid voice is disabled for this release. Use the offline development server.')
   const key = process.env.SARVAM_API_KEY?.trim()
   delete process.env.SARVAM_API_KEY
   if (!key || /[\r\n]/.test(key)) throw Error('Set the server-only SARVAM_API_KEY before starting voice development.')
+  const ref = process.env.KARKA_BUDGET_PROJECT_REF ?? ''
+  const budget = process.env.KARKA_BUDGET_SERVICE_KEY ?? ''
+  if (!ledgerConfigured(process.env))
+    throw Error('Voice spending is locked. Configure the shared server ledger before starting this runner.')
+  const dockerEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(KARKA_|SARVAM_)/i.test(name)))
   const child = spawn('docker', [
     'run', '--rm', '-i', '--name', container, '-p', '127.0.0.1:' + edgePort + ':9000',
+    ...['KARKA_PRISM_ENABLED', 'KARKA_EMBEDDINGS_ENABLED', 'KARKA_DICTATE_ENABLED']
+      .filter(key => process.env[key] === 'true').flatMap(key => ['--env', key + '=true']),
     '--mount', 'type=bind,source=' + resolve('supabase/functions/tea') + ',target=/tea,readonly',
     '--entrypoint', '/bin/sh', 'supabase/edge-runtime:v1.82.0', '-c',
-    'read -r SARVAM_API_KEY && read -r KARKA_GATEWAY_TOKEN && export SARVAM_API_KEY KARKA_GATEWAY_TOKEN && exec edge-runtime start --main-service /tea',
-  ], { stdio: ['pipe', 'inherit', 'inherit'] })
+    'read -r SARVAM_API_KEY && read -r KARKA_GATEWAY_TOKEN && read -r KARKA_BUDGET_PROJECT_REF && read -r KARKA_BUDGET_SERVICE_KEY && export SARVAM_API_KEY KARKA_GATEWAY_TOKEN KARKA_BUDGET_PROJECT_REF KARKA_BUDGET_SERVICE_KEY && exec edge-runtime start --main-service /tea',
+  ], { env: dockerEnv, stdio: ['pipe', 'inherit', 'inherit'] })
   child.stdin.on('error', () => {})
-  child.stdin.end(key + '\n' + gateway + '\n')
+  child.stdin.end([key, gateway, ref, budget, ''].join('\n'))
   return child
 }
 
@@ -44,14 +58,26 @@ for (let n = 0; ; n++) {
   await delay(500)
 }
 
-// Only forward required media headers to the local Edge validator.
+// Keep quota metadata on the server. The shared handler forwards only the
+// lesson media and approved headers to the private Edge runtime.
+let guests
+function guestCheck(...args) {
+  if (!guests) {
+    mkdirSync('tmp', { recursive: true })
+    guests = createGuestQuota(resolve('tmp/kili-quota.sqlite'))
+  }
+  return guests.check(...args)
+}
+process.once('exit', () => guests?.close())
 const { createServer } = await import('vite')
+const agent = voiceAgentsReleased && process.env.KARKA_VOICE_AGENTS_ENABLED === 'true' ? await import('./agent-dev.mjs') : undefined
 const server = await createServer({
   cacheDir: 'node_modules/.vite-voice-' + port,
   server: { host: '127.0.0.1', port, strictPort: true, cors: false },
   plugins: [{
     name: 'karka-voice',
     configureServer(vite) {
+      agent?.serveAgent(vite, origin)
       vite.middlewares.use('/api/tea', async (req, res) => {
         if (req.method !== 'POST' || req.headers.origin !== origin || req.headers.host !== host
           || req.headers['x-karka-client'] !== 'lesson') {
@@ -61,31 +87,17 @@ const server = await createServer({
         const controller = new AbortController()
         res.once('close', () => controller.abort())
         try {
-          const type = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase()
-          const upload = ['image/jpeg', 'image/png', 'application/pdf'].includes(type)
-          if (req.headers['content-encoding'] || (!upload && !['audio/wav', 'application/json'].includes(type))) {
-            res.writeHead(415, { 'Content-Type': 'application/json' }).end('{"error":"invalid_input"}')
-            return
+          const incoming = new Headers()
+          for (const name of ['host', 'origin', 'sec-fetch-site', 'authorization', 'content-length',
+            'content-type', 'content-encoding', 'x-karka-client', 'x-karka-target', 'x-karka-consent',
+            'x-karka-mode', 'x-karka-session', 'x-karka-guest', 'x-karka-purpose']) {
+            if (typeof req.headers[name] === 'string') incoming.set(name, req.headers[name])
           }
-          const forward = { ...headers, 'Content-Type': type }
-          if (upload || type === 'audio/wav') {
-            const target = req.headers['x-karka-target'] ?? (upload ? '' : 'ml')
-            if (!['ml', 'ta', 'hi', 'te', 'kn', 'bn', 'mr', 'gu', 'pa', 'od'].includes(target)
-              || (upload && req.headers['x-karka-consent'] !== 'yes')) {
-              res.writeHead(400, { 'Content-Type': 'application/json' }).end('{"error":"invalid_input"}')
-              return
-            }
-            forward['x-karka-target'] = target
-            if (upload) forward['x-karka-consent'] = 'yes'
-          }
-          const result = await fetch(endpoint, {
-            method: 'POST', headers: forward,
-            body: req, duplex: 'half', redirect: 'error', signal: controller.signal,
+          const request = new Request(origin + '/api/tea', {
+            method: 'POST', headers: incoming, body: Readable.toWeb(req), duplex: 'half', signal: controller.signal,
           })
-          const bytes = await result.arrayBuffer()
-          res.writeHead(result.status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store',
-            'Server-Timing': result.headers.get('server-timing') ?? '' })
-          res.end(Buffer.from(bytes))
+          const result = await localTea(request, { origin, endpoint, token: gateway, guestCheck })
+          res.writeHead(result.status, Object.fromEntries(result.headers)).end(Buffer.from(await result.arrayBuffer()))
         } catch {
           res.writeHead(502).end()
         }

@@ -77,7 +77,7 @@ export const missions: Mission[] = [
         goal: 'Ask for a ride to Ernakulam railway station',
         owner: line('എങ്ങോട്ടാ പോകേണ്ടത്?', 'Engottaa pokendathu?', 'Where are you headed?', 'எங்கே போக வேண்டும்?'),
         reply: line('എറണാകുളം റെയിൽവേ സ്റ്റേഷനിലേക്ക് പോകണം.', 'Ernakulam railway stationilekku pokanam.', 'I need to go to Ernakulam railway station.', 'எர்ணாகுளம் ரயில் நிலையத்திற்குச் செல்ல வேண்டும்.'),
-        tip: 'Add “-ilekku” to the place name to mean “to” a destination.',
+        tip: 'Add “-ilekku” to mark the destination. Hold the o in “pokanam” (need to go) and “pokaam” (let’s go).',
         alternatives: ['എറണാകുളം സ്റ്റേഷനിലേക്ക്', 'റെയിൽവേ സ്റ്റേഷനിൽ പോകണം', 'ernakulam stationilekku', 'railway stationilekku pokanam', 'ernakulam stationil pokanam'],
       },
       {

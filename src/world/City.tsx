@@ -1,10 +1,11 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { use, useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { governor, initialDetail, scale, type Detail, type Graphics } from '../services/graphics'
 import * as T from 'three'
 import type { Game } from '../services/game'
 import { person, squirrel, disposeRig } from './characters'
 import { soundFrame } from '../audio/cues'
-import { createTown, loadDistrict, type District } from './town'
+import { createTown, type District } from './town'
 import { solids, spots, trafficSolids, walks, type Point } from './layout'
 import {
   advance,
@@ -30,12 +31,14 @@ export type WorldProps = {
   cheer: number
   sample: () => void
   frozen: boolean
+  mode: Graphics
+  ready: () => void
+  rendering: () => void
   failed: () => void
 }
-const low = () => window.matchMedia('(max-width: 800px)').matches || navigator.hardwareConcurrency <= 4
 let supported: boolean | undefined
 function supportsWebGL() {
-  if (supported === undefined) {
+  if (!supported) {
     const gl = document.createElement('canvas').getContext('webgl2')
     supported = !!gl
     gl?.getExtension('WEBGL_lose_context')?.loseContext()
@@ -68,8 +71,8 @@ function makeActors(scene: T.Scene, game: Game) {
     },
   }
 }
-function makeStreets(scene: T.Scene, lightweight: boolean, district: District) {
-  const town = createTown(scene, lightweight, district)
+function makeStreets(scene: T.Scene, detail: Detail, district: District) {
+  const town = createTown(scene, detail === 'low', district, detail === 'high')
   const locals = spots.map((s, i) => {
     const npc = person(i, undefined, district.course)
     npc.root.position.set(s.x, 0, s.z)
@@ -110,11 +113,14 @@ function makeStreets(scene: T.Scene, lightweight: boolean, district: District) {
     },
   }
 }
-function World(props: WorldProps & { district: District }) {
+function World(props: WorldProps & {
+  district: District; initial: Detail; detail: Detail; adjust: (level: Detail) => void
+}) {
   const { player: p, input, game, active, talking, cheer } = props
-  const { scene, gl, camera, setDpr } = useThree()
+  const { scene, gl, camera } = useThree()
   const streets = useRef<ReturnType<typeof makeStreets> | null>(null)
   const models = useRef<ReturnType<typeof makeActors> | null>(null)
+  const [adapt] = useState(governor)
   const runtime = useRef({
     time: 0,
     tick: 0,
@@ -122,8 +128,7 @@ function World(props: WorldProps & { district: District }) {
     talk: 0,
     shoulder: 0,
     ratio: 1,
-    frames: 0,
-    elapsed: 0,
+    nextShadow: 0,
     look: new T.Vector3(),
     pos: new T.Vector3(),
     screen: new T.Vector3(),
@@ -135,21 +140,68 @@ function World(props: WorldProps & { district: District }) {
     companionRoute: [] as Point[],
     lastFollow: -1,
   })
-  useEffect(() => {
-    const env = makeStreets(scene, low(), props.district)
+  useLayoutEffect(() => {
+    const start = performance.now()
+    props.rendering()
+    const env = makeStreets(scene, props.initial, props.district)
     streets.current = env
+    performance.measure('karka:streets', { start })
     const canvas = gl.domElement
     const onFail = () => props.failed()
     canvas.addEventListener('webglcontextlost', onFail)
+    const previous = scene.onAfterRender
+    let frame = 0, submitted = false
+    let fence: WebGLSync | null = null
+    // R3F invokes useFrame BEFORE issuing draws. Observe the renderer's
+    // completed scene pass, including camera placement and the first poses.
+    scene.onAfterRender = function (...args) {
+      previous.apply(this, args)
+      const rigs = models.current
+      if (submitted || !rigs || runtime.current.fresh || !canvas.isConnected ||
+          props.district.course !== game.course || !env.locals.length ||
+          !canvas.width || !canvas.height || gl.info.render.triangles === 0 ||
+          !rigs.hero.root.parent || !rigs.pet.root.parent || !Number.isFinite(camera.matrixWorld.elements[12])) return
+      submitted = true
+      performance.measure('karka:first-pass', { start })
+      const context = gl.getContext() as WebGL2RenderingContext
+      fence = context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE, 0)
+      const check = () => {
+        if (!canvas.isConnected || context.isContextLost()) return
+        if (fence) {
+          const status = context.clientWaitSync(fence, 0, 0)
+          if (status === context.TIMEOUT_EXPIRED) {
+            frame = requestAnimationFrame(check)
+            return
+          }
+          context.deleteSync(fence)
+          fence = null
+          if (status === context.WAIT_FAILED) return onFail()
+        }
+        performance.measure('karka:first-frame', { start })
+        props.ready()
+      }
+      frame = requestAnimationFrame(check)
+    }
     return () => {
+      cancelAnimationFrame(frame)
+      if (fence) (gl.getContext() as WebGL2RenderingContext).deleteSync(fence)
+      scene.onAfterRender = previous
       canvas.removeEventListener('webglcontextlost', onFail)
       env.dispose()
       streets.current = null
     }
-  }, [scene, gl, props.district])
-  useEffect(() => {
+  }, [scene, gl, camera, props.district, props.initial, props.ready, props.failed, props.rendering])
+  useLayoutEffect(() => {
+    streets.current?.town.setQuality(props.detail)
+    gl.domElement.dataset.detail = props.detail
+    gl.shadowMap.autoUpdate = props.detail === 'high'
+    gl.shadowMap.needsUpdate = true
+  }, [gl, props.detail])
+  useLayoutEffect(() => {
+    const start = performance.now()
     const rigs = makeActors(scene, game)
     models.current = rigs
+    performance.measure('karka:actors', { start })
     return () => {
       rigs.dispose()
       models.current = null
@@ -181,9 +233,11 @@ function World(props: WorldProps & { district: District }) {
         spot = spots[i]
       const d = distance(p, spot)
       npc.root.visible = d < 38
+      if (npc.root.visible) npc.setRange(d)
       if (d < 22) {
         npc.root.rotation.y = turn(npc.root.rotation.y, d < 3.5 ? facing(spot, p) : spot.yaw, dt * 6)
-        npc.pose(t, 0, 0, 0, 0, d < 4 && !inChat && t % 4 < 1.4)
+        const reading = !!game.adventure?.active && (i === game.target || talking === i)
+        npc.pose(t, 0, 0, 0, 0, d < 4 && !inChat && t % 4 < 1.4, reading)
       }
       const selected = i === game.target
       npc.marker.visible = !inChat && (selected || d < 11) && d > 2.55
@@ -204,6 +258,7 @@ function World(props: WorldProps & { district: District }) {
       v.set(w.a.x + (w.b.x - w.a.x) * w.progress, 0, w.a.z + (w.b.z - w.a.z) * w.progress)
       const d = distance(v, p)
       w.root.visible = d < 31 && d > 0.78 && canStand(v, 0.18) && (!inChat || d > 4)
+      if (w.root.visible) w.setRange(d)
       if (d < 31) {
         w.root.rotation.y = turn(w.root.rotation.y, facing(w.a, w.b) + (w.sign < 0 ? Math.PI : 0), dt * 11)
         w.pose(t, w.progress * w.length * 4.6, 2)
@@ -344,32 +399,34 @@ function World(props: WorldProps & { district: District }) {
       r.tick = t + 0.08
     }
     r.fresh = false
-    r.elapsed += delta
-    if (++r.frames === 80) {
-      const dpr = gl.getPixelRatio()
-      if (r.elapsed > 3.15 && dpr > 0.78) setDpr(Math.max(0.76, dpr - 0.24))
-      if (r.elapsed < 1.6 && dpr < Math.min(devicePixelRatio, 1.4))
-        setDpr(Math.min(dpr + 0.15, devicePixelRatio, 1.4))
-      r.frames = r.elapsed = 0
+    if (props.detail === 'medium' && t >= r.nextShadow) {
+      gl.shadowMap.needsUpdate = true
+      r.nextShadow = t + (p.speed > 0 ? 1 / 30 : 1 / 18)
+    }
+    if (props.mode === 'auto' && active && !document.hidden) {
+      const next = adapt(props.detail, delta)
+      if (next !== props.detail) props.adjust(next)
     }
   })
   return null
 }
 
-export default function City(props: WorldProps) {
+export default function City(props: WorldProps & { district: District }) {
   if (!supportsWebGL()) throw Error('WebGL unavailable')
-  const district = use(loadDistrict(props.game.course))
-  const budget = low()
+  const { district } = props
+  const [initial] = useState(() => initialDetail(props.mode, innerWidth, navigator.hardwareConcurrency,
+    (navigator as Navigator & { deviceMemory?: number }).deviceMemory))
+  const [detail, adjust] = useState(initial)
   return (
     <Canvas
       frameloop={props.frozen ? 'demand' : 'always'}
       camera={{ fov: 52, near: 0.045, far: 180 }}
-      dpr={[1, budget ? 1.1 : 1.55]}
-      shadows={budget ? false : 'percentage'}
+      dpr={Math.min(devicePixelRatio, props.mode === 'auto' && initial === 'low' && detail === 'low' ? 1 : scale[detail])}
+      shadows={detail === 'low' ? false : 'percentage'}
       gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: T.NoToneMapping }}
       fallback="WebGL unavailable"
     >
-      <World key={district.course} {...props} district={district} />
+      <World key={district.course} {...props} district={district} initial={initial} detail={detail} adjust={adjust} />
     </Canvas>
   )
 }

@@ -1,19 +1,22 @@
+import { ActivityLink } from './ActivityLink'
 import { useEffect, useRef, useState } from 'react'
-import { Check, Keyboard, Mic, RotateCcw, Square } from 'lucide-react'
+import { Check, Keyboard, Mic, Square } from 'lucide-react'
 import { hasUtterance } from '../../supabase/functions/tea/contract'
 import { destinations } from '../data/destinations'
-import { matchesTurn, missionsFor } from '../data/missions'
+import { inStory, matchesTurn, routeMissions } from '../data/missions'
 import { recordAttempt, type HistoryEntry } from '../services/game'
 import type { StudyProps } from '../services/study'
 import { capture } from '../services/recording'
-import { evaluate, getTip, replyIssue, transcribe, voiceReady } from '../services/voice'
+import { evaluate, getTip, recordingIssue, replyIssue, transcribe, unavailable, voiceIssue } from '../services/voice'
+import { RecordingDuration } from './RecordingDuration'
+import { RetryVoice, useVoiceStatus } from './VoiceStatus'
 import { Listen, useStudyAudio } from './StudyAudio'
 import { Kili } from './Art'
 import { cue } from '../audio/cues'
 import { Feedback } from './Conversation'
 
 type Props = Pick<StudyProps, 'game' | 'update'> & { index: number; step: number; finish: () => void }
-type Action = 'record' | 'evaluate' | 'tip' | 'reconnect'
+type Action = 'record' | 'evaluate' | 'tip'
 
 export function Rehearsal(props: Props) {
   return <Practice key={[props.game.course, props.index, props.step].join('/')} {...props} />
@@ -22,8 +25,10 @@ export function Rehearsal(props: Props) {
 function Practice({ game, update, index, step, finish }: Props) {
   const { language, live, course } = game
   const languageName = destinations[course].name
-  const turn = missionsFor(course)[index].turns[step]
+  const turn = routeMissions(game)[index].turns[step]
+  const story = inStory(game, index)
   const audio = useStudyAudio(live, index, course)
+  const service = useVoiceStatus()
   const [text, setText] = useState('')
   const [recorded, setRecorded] = useState('')
   const [feedback, setFeedback] = useState<HistoryEntry>()
@@ -37,13 +42,13 @@ function Practice({ game, update, index, step, finish }: Props) {
   const busy = !!phase
   const recording = phase === 'Listening'
 
+  function cancel() {
+    request.current?.abort()
+    request.current = null
+    stop.current = null
+    setPhase('')
+  }
   useEffect(() => {
-    const cancel = () => {
-      request.current?.abort()
-      request.current = null
-      stop.current = null
-      setPhase('')
-    }
     const hide = () => {
       if (document.hidden) cancel()
     }
@@ -57,7 +62,7 @@ function Practice({ game, update, index, step, finish }: Props) {
   }, [])
 
   async function run(action: Action) {
-    if (request.current || (action === 'record' && audio.playing)) return
+    if (request.current || (action === 'record' && !live)) return
     audio.stop()
     setError('')
     request.current = new AbortController()
@@ -65,8 +70,7 @@ function Practice({ game, update, index, step, finish }: Props) {
     try {
       if (action === 'record') {
         setPhase('Requesting microphone')
-        setText('')
-        setRecorded('')
+        setLevel(0)
         const clip = await capture(
           signal,
           (end) => {
@@ -75,6 +79,7 @@ function Practice({ game, update, index, step, finish }: Props) {
             setPhase('Listening')
           },
           setLevel,
+          () => setPhase('Preparing recording'),
         )
         if (signal.aborted) return
         setPhase('Processing your speech')
@@ -85,15 +90,11 @@ function Practice({ game, update, index, step, finish }: Props) {
         setRecorded(value)
       } else if (action === 'tip') {
         setTip('Kili is thinking…')
-        const hint = live ? await getTip(index, step, signal, language, course) : turn.tip
+        const hint = live ? await getTip(index, step, signal, language, course, story) : turn.tip
         if (!signal.aborted) {
           cue('hint')
           setTip(hint)
         }
-      } else if (action === 'reconnect') {
-        setPhase('Checking voice practice')
-        if (!(await voiceReady(signal))) throw Error()
-        if (!signal.aborted) update((g) => ({ ...g, live: true }))
       } else {
         const reply = text.trim()
         const issue = replyIssue(reply, course)
@@ -102,12 +103,13 @@ function Practice({ game, update, index, step, finish }: Props) {
           return
         }
         setPhase('Preparing feedback')
-        const result = live ? await evaluate(index, step, reply, [], signal, game.difficulty, course) : undefined
+        const result = live ? await evaluate(index, step, reply, [], signal, game.difficulty, course, story) : undefined
         if (signal.aborted) return
         const entry: HistoryEntry = {
           time: Date.now(),
           mission: index,
           source: 'practice',
+          story,
           step,
           prompt: turn.owner.ml,
           reply,
@@ -124,15 +126,10 @@ function Practice({ game, update, index, step, finish }: Props) {
         setFeedback(entry)
         update((g) => recordAttempt(g, entry))
       }
-    } catch {
+    } catch (cause) {
       if (signal.aborted) return
-      if (action === 'tip') setTip('Kili couldn’t get a new tip. ' + turn.tip)
-      else
-        setError(
-          action === 'record'
-            ? 'I couldn’t hear you clearly. Check microphone access and try again.'
-            : 'Voice practice is temporarily unavailable. Retry or continue offline.',
-        )
+      if (action === 'tip') setTip(voiceIssue(cause, 'Kili couldn’t get a new tip.') + ' ' + turn.tip)
+      else setError(action === 'record' ? recordingIssue(cause) : voiceIssue(cause, unavailable))
     } finally {
       if (!signal.aborted) {
         request.current = null
@@ -212,7 +209,7 @@ function Practice({ game, update, index, step, finish }: Props) {
             <button
               type="button"
               className="ks-btn"
-              disabled={!!audio.playing || (busy && !recording)}
+              disabled={busy && !recording}
               onClick={() => (recording ? stop.current?.() : void run('record'))}
             >
               {recording ? (
@@ -226,6 +223,7 @@ function Practice({ game, update, index, step, finish }: Props) {
               )}
             </button>
           )}
+          {busy && <button className="ks-btn" type="button" onClick={cancel}>Cancel</button>}
           <input
             ref={input}
             aria-label={`Type or edit your ${languageName} reply`}
@@ -233,19 +231,17 @@ function Practice({ game, update, index, step, finish }: Props) {
             placeholder={`${languageName} or Roman letters`}
             disabled={busy}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => { setText(e.target.value); setError('') }}
           />
           <button type="submit" className="ks-btn ks-bright" disabled={!hasUtterance(text) || busy}>
             <Check /> Check reply
           </button>
         </div>
         {recording && <meter aria-label="Microphone level" max="100" value={level} />}
-        <p role="status">{error || (busy ? phase + '…' : recorded && 'Edit the transcript if needed.')}</p>
-        {!live && (
-          <button type="button" className="ks-link" disabled={busy} onClick={() => void run('reconnect')}>
-            <RotateCcw size={16} /> Retry voice practice
-          </button>
-        )}
+        <p role="status">{error || (busy ? phase + '…' : recorded && 'Edit the transcript if needed.')}
+          {recording && <> <RecordingDuration/></>}
+        </p>
+        {!live && !busy && <RetryVoice/>}
         {error && live && (
           <div className="ks-actions">
             <button
@@ -264,7 +260,7 @@ function Practice({ game, update, index, step, finish }: Props) {
               onClick={() => {
                 setError('')
                 setRecorded('')
-                update((g) => ({ ...g, live: false }))
+                service.offline()
               }}
             >
               Continue offline
@@ -272,6 +268,7 @@ function Practice({ game, update, index, step, finish }: Props) {
           </div>
         )}
       </form>
+      <ActivityLink id="talk" disabled={busy}/>
     </div>
   )
 }

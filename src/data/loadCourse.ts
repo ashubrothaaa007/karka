@@ -14,13 +14,25 @@ const packs = {
   pa: () => import('../../supabase/functions/tea/packs/pa'),
   od: () => import('../../supabase/functions/tea/packs/od'),
 }
-export async function loadCourse(course: Course) {
+const pending = new Map<Course, Promise<void>>()
+export function loadCourse(course: Course) {
+  let request = pending.get(course)
+  if (!request) {
+    request = loadPack(course).catch(error => {
+      pending.delete(course)
+      throw error
+    })
+    pending.set(course, request)
+  }
+  return request
+}
+
+async function loadPack(course: Course) {
   if (course === 'ml' || course === 'ta') return
   const d = destinations[course]
-  const [data] = await Promise.all([
-    packs[course](),
-    typeof document !== 'undefined' && document.fonts?.load('700 24px "' + d.font + '"', d.native).catch(() => []),
-  ])
+  // Sign art repaints on font availability. Font I/O must never stall navigation.
+  if (typeof document !== 'undefined') void document.fonts?.load('700 24px "' + d.font + '"', d.native).catch(() => [])
+  const data = await packs[course]()
   registerMissions(course, data.missions)
   registerLessons(course, data.units)
 }

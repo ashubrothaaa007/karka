@@ -3,19 +3,18 @@ import {
   Mesh,
   MeshLambertMaterial,
   MeshBasicMaterial,
-  CircleGeometry,
   SphereGeometry,
   type Object3D,
 } from 'three'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { Maker, pi, type XYZ } from './townArt'
+import { Maker, pi, softened, type XYZ } from './townArt'
+import { contact } from './surfaces'
 import { avatars, tint, type Game } from '../services/game'
 import type { Course } from '../data/destinations'
 
 const oval = new SphereGeometry(1, 12, 9)
-const soft = new RoundedBoxGeometry(1, 1, 1, 2, 0.21)
+const soft = softened(2)
 const smallOval = new SphereGeometry(1, 8, 5)
-const smallSoft = new RoundedBoxGeometry(1, 1, 1, 1, 0.21)
+const smallSoft = softened(1)
 const hair = '#281d26',
   dark = '#132c38',
   gold = '#ffba35',
@@ -25,10 +24,10 @@ const sides = [-1, 1]
 class Sculpt extends Maker {
   constructor(private readonly simple: boolean) { super() }
   round(c: string, pos: XYZ, size: XYZ, roll = 0, pitch = 0) {
-    this.shape(this.simple ? smallOval : oval, c, pos, size, [pitch, 0, roll])
+    this.shape(this.simple || size[0] < .073 ? smallOval : oval, c, pos, size, [pitch, 0, roll])
   }
   cushion(c: string, pos: XYZ, size: XYZ, roll = 0) {
-    this.shape(this.simple ? smallSoft : soft, c, pos, size, [0, 0, roll])
+    this.shape(this.simple || size[0] < .25 ? smallSoft : soft, c, pos, size, [0, 0, roll])
   }
 }
 
@@ -46,15 +45,10 @@ function joint(parent: Group, xyz: XYZ, draw: (art: Sculpt) => void, fabric: Mes
 function base(size: number) {
   const root = new Group(),
     body = new Group()
-  const shadow = new Mesh(
-    new CircleGeometry(size, 20),
-    new MeshBasicMaterial({ color: '#301c25', transparent: true, opacity: 0.21, depthWrite: false }),
-  )
-  shadow.position.y = 0.055
-  shadow.rotation.x = -pi / 2
-  shadow.scale.y = 0.72
+  const { geo, material } = contact(size * 1.41, size * 1.17)
+  const shadow = new Mesh(geo, material)
   root.add(body, shadow)
-  return { root, body, fabric: new MeshLambertMaterial({ vertexColors: true }) }
+  return { root, body, shadow, fabric: new MeshLambertMaterial({ vertexColors: true }) }
 }
 
 export function disposeRig(root: Object3D) {
@@ -97,7 +91,7 @@ function pack(a: Sculpt, color: string) {
 const clothes = ['#139484', '#e9ac3f', '#d94e41', '#4b9dd9', '#25518c', '#fff2d6', '#d783cd', '#7181bc']
 const chennaiClothes = ['#da5132', '#b48758', '#128779', '#528ab0', '#30547f', '#fff2d6', '#977ac4', '#337c82']
 export function person(id: number, outfit?: Game, course: Course = 'ml') {
-  const { root, body, fabric } = base(0.41)
+  const { root, body, shadow, fabric } = base(0.41)
   // Background pedestrians never enter conversations, so a much smaller
   // tessellation budget suffices for their curved joints and faces.
   body.userData.walker = id >= 10
@@ -262,7 +256,54 @@ export function person(id: number, outfit?: Game, course: Course = 'ml') {
     )
     return { s, arm, leg }
   })
-  function pose(time: number, stride = 0, speed = 0, jump = 0, land = 0, greet = false) {
+  // A printed slip sits against the NPC's left thumb. The accessible full-size
+  // reading opens in the dialogue, including when using the overhead map.
+  const paper = !hero && [0,2,3,4,5].includes(id) ? joint(body, [-.25, 1.05, .535], a => {
+    a.box(milk, [0,0,0], [.37,.42,.018])
+    a.box('#198476', [0,.145,.011], [.30,.05,.006])
+    for (const [i,width] of [.2,.27,.23,.13].entries())
+      a.box(dark, [width / 2 - .14,.057 - i * .054,.011], [width,.015,.006])
+    a.box(gold, [.11,-.115,.011], [.06,.06,.007])
+  }, fabric) : undefined
+  if (paper) {
+    paper.visible = false
+    paper.rotation.z = -.13
+  }
+  // A single silhouette for a distant resident. Keep the pedestrian's original
+  // animated legs and gait. Cross over well beyond the interaction radius.
+  const walking = id >= 10
+  const near = body.children.filter(o => !walking || !limbs.some(l => o === l.leg))
+  const far = hero ? undefined : joint(body, [0, 0, 0], a => {
+    a.shape(smallOval, skin, [0, 1.51, 0], [.327, .326, .298], [0, 0, 0])
+    const turban = course === 'pa' && (id === 0 || id === 7)
+    const cap = id === 3 || id === 5
+    const top = turban ? id === 0 ? '#ee6926' : '#297b9d' : cap ? shirt : hair
+    a.shape(smallOval, top, [0, 1.732, -.035], [.35, .204, .331], [0, 0, 0])
+    if (female) a.gem(hair, [0, 1.56, -.26], [.21, .23, .21])
+    if (tamil && id === 0) a.tube(milk, [0, 1.711, 0], .359, .098)
+    a.box(shirt, [0, .936, 0], [.565, .62, .381])
+    if (skirt) a.tube(pants, [0, .412, 0], .319, .56, .91)
+    if (sari) a.box(pants, [0, .966, 0], [.175, .746, .407], [0, 0, -.623])
+    for (const s of sides) {
+      a.gem(dark, [s * .121, 1.48, .277], [.041, .053, .027])
+      a.box(shirt, [s * .321, 1.067, 0], [.201, .31, .246])
+      a.box(skin, [s * .354, .759, 0], [.148, .339, .153])
+      if (!walking) {
+        a.box(pants, [s * .143, .391, 0], [.226, .542, .253])
+        a.box(skirt ? '#623325' : milk, [s * .143, .08, .044], [.234, .144, .371])
+      }
+    }
+  }, fabric)
+  if (far) far.visible = false
+  function setRange(distance: number) {
+    if (!far) return
+    const distant = distance > (far.visible ? 13 : 15)
+    if (distant === far.visible) return
+    far.visible = distant
+    for (const part of near) part.visible = !distant && part !== paper
+  }
+  function pose(time: number, stride = 0, speed = 0, jump = 0, land = 0, greet = false, reading = false) {
+    if (hero) shadow.material.opacity = 1 - Math.min(.75, jump * .62)
     const moving = Math.min(1, speed / 2)
     const wave = Math.sin(stride) * moving
     const bounce = Math.abs(Math.sin(stride)) * 0.057 * moving
@@ -271,18 +312,20 @@ export function person(id: number, outfit?: Game, course: Course = 'ml') {
     body.rotation.z = Math.sin(stride * 0.5) * moving * 0.023
     head.rotation.y = Math.sin(time * 1.2 + id) * 0.118 * (1 - moving)
     head.rotation.x = Math.sin(time * 2.5 + id) * 0.037
+    if (paper) paper.visible = reading
     for (const { s, arm, leg } of limbs) {
       arm.rotation.z = s * (0.121 + 0.04 * Math.sin(time * 2.8 + id) + (jump ? 0.72 : 0))
       arm.rotation.x = jump ? -0.58 : -s * wave * (0.46 + speed * 0.057)
       if (greet && s === 1) arm.rotation.z = 2.16 + Math.sin(time * 6) * 0.29
+      if (reading && paper && s === -1) arm.rotation.x = -1.38
       leg.rotation.x = jump ? s * 0.69 : s * wave * (skirt ? 0.265 : 0.42 + speed * 0.055)
     }
   }
-  return { root, pose }
+  return { root, pose, setRange }
 }
 
 export function squirrel(outfit: Game) {
-  const { root, body, fabric } = base(0.31)
+  const { root, body, shadow, fabric } = base(0.31)
   const fur = '#ffa425',
     stripe = '#903d21'
   const head = joint(
@@ -357,6 +400,7 @@ export function squirrel(outfit: Game) {
     pose(time: number, speed: number, cheer: boolean) {
       body.position.y =
         Math.abs(Math.sin(time * (cheer ? 9 : 12))) * (cheer ? 0.43 : Math.min(speed * 0.027, 0.115))
+      shadow.material.opacity = 1 - body.position.y
       body.rotation.y = cheer ? time * 7 : 0
       tail.rotation.z = -0.82 + 0.31 * Math.sin(time * 3)
       tail.rotation.x = 0.17 * Math.sin(time * 4)

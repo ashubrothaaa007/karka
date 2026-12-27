@@ -4,10 +4,11 @@ import {
   SphereGeometry, type BufferGeometry, type Scene,
 } from 'three'
 import type { Course } from '../data/destinations'
-import { avenues, lamps, lane, lots, palms, solids, streets, tea, trafficSolids, type Point, type Rect } from './layout'
+import { avenues, lamps, lane, lots, palms, solids, streets, tea, trafficSolids, waterfront, type Point, type Rect } from './layout'
 import { routes } from './traffic'
 import { auto, furniture, lamp, palm, roadPaint } from './streets'
-import { Maker, makeSigns, paint, pi } from './townArt'
+import { Maker, makeSigns, paint, pi, type Hull } from './townArt'
+import { contact, streetMaterials, tide, type Quality } from './surfaces'
 
 // The cities share walkable lots and street physics. Only load the selected
 // architecture, waterfront and sign art, and only bake one city's meshes.
@@ -28,27 +29,12 @@ export type District = {
   }
   decorateGround?(ctx: CanvasRenderingContext2D): void
 }
-const cache: Partial<Record<Course, Promise<District>>> = {}
-const loaders: Record<Course, () => Promise<District>> = {
-  ml: () => import('./landmarks'),
-  ta: () => import('./chennai'),
-  hi: () => import('./regions/delhi').then(m => m.default),
-  te: () => import('./regions/hyderabad').then(m => m.default),
-  kn: () => import('./regions/bengaluru').then(m => m.default),
-  bn: () => import('./regions/kolkata').then(m => m.default),
-  mr: () => import('./regions/mumbai').then(m => m.default),
-  gu: () => import('./regions/ahmedabad').then(m => m.default),
-  pa: () => import('./regions/amritsar').then(m => m.default),
-  od: () => import('./regions/bhubaneswar').then(m => m.default),
-}
-export function loadDistrict(course: Course) {
-  return cache[course] ??= loaders[course]()
-}
+export { loadDistrict } from './districts'
 
 const groundSize = 112
-function paving(low: boolean, district: District) {
+function paving(low: boolean, district: District, high: boolean) {
   const chennai = district.course === 'ta'
-  const size = low ? 1536 : 3072
+  const size = low ? 1280 : high ? 3072 : 2048
   let seed = 73
   function rand() {
     seed = (seed * 16807) % 2147483647
@@ -69,12 +55,31 @@ function paving(low: boolean, district: District) {
         ctx.fillRect(i * .68 + (j % 2 ? .34 : 0), j * .68, .655, .653)
       }
     }
-    ctx.fillStyle = chennai ? '#48506b' : '#555568'
-    for (const x of avenues) ctx.fillRect(x - lane, -56, lane * 2, 112)
-    for (const z of streets) ctx.fillRect(-56, z - lane, 90, lane * 2)
-    for (let i = 0; i < (low ? 22000 : 70000); i++) {
-      ctx.fillStyle = i % 2 ? '#2f2b3422' : '#fff9d826'
-      ctx.fillRect(rand() * 74 - 37, rand() * 74 - 37, rand() * .091, .043)
+    // Softer wheel tracks and the darker, dusty strip beside each kerb.
+    // Fine stone and aggregate detail comes from the shared mipmapped tile.
+    function asphalt(x: number, z: number, turn: number, length: number) {
+      ctx.save()
+      ctx.translate(x, z)
+      ctx.rotate(turn)
+      const surface = ctx.createLinearGradient(0, -lane, 0, lane)
+      const track = chennai ? '#444b60' : '#494e60'
+      const crown = chennai ? '#51596f' : '#585b6a'
+      for (const t of [0, 1]) surface.addColorStop(t, '#363745')
+      for (const t of [.044, .25, .5, .75, .956]) surface.addColorStop(t, crown)
+      for (const t of [.16, .34, .66, .84]) surface.addColorStop(t, track)
+      ctx.fillStyle = surface
+      ctx.fillRect(0, -lane, length, lane * 2)
+      ctx.restore()
+    }
+    for (const x of avenues) asphalt(x, -56, pi / 2, 112)
+    for (const z of streets) asphalt(-56, z, 0, 90)
+    for (const x of avenues) for (const z of streets) {
+      const crossing = ctx.createRadialGradient(x, z, 0, x, z, 5)
+      crossing.addColorStop(0, '#505566')
+      crossing.addColorStop(.7, '#505566d9')
+      crossing.addColorStop(1, '#50556600')
+      ctx.fillStyle = crossing
+      ctx.fillRect(x - lane, z - 5, lane * 2, 10)
     }
     ctx.fillStyle = '#28b6bd'
     ctx.fillRect(34.28, -56, 22, 112)
@@ -91,6 +96,14 @@ function paving(low: boolean, district: District) {
       ctx.fillStyle = gradient
       ctx.fillRect(-1, -1, 2, 2)
       ctx.restore()
+      if (w > 3 && d > 3) {
+        // A broad radial alone misses the corners of a rectangular shop.
+        for (let i = 1; i <= 5; i++) {
+          const spread = i * .15
+          ctx.fillStyle = '#38233310'
+          ctx.fillRect(x - w / 2 - spread, z - d / 2 - spread, w + 2 * spread, d + 2 * spread)
+        }
+      }
     }
   })
 }
@@ -155,24 +168,29 @@ function vehicles(root: Group, material: MeshLambertMaterial, district: District
   const maker = new Maker()
   if (district.style) district.style.vehicle(maker)
   else auto(maker, chennai ? '#ffb300' : '#ffbf13', chennai)
-  const geo = maker.bake()
-  const cars = traffic.bodies.map(() => {
-    const mesh = new Mesh(geo, material)
-    mesh.castShadow = mesh.receiveShadow = true
-    root.add(mesh)
-    return mesh
-  })
+  const cars = new InstancedMesh(maker.bake(), material, traffic.bodies.length)
+  const footprint = contact(1.23, 1.81)
+  const shade = new InstancedMesh(footprint.geo, footprint.material, traffic.bodies.length)
+  cars.castShadow = cars.receiveShadow = true
+  cars.frustumCulled = shade.frustumCulled = false
+  root.add(cars, shade)
+  const pose = new Object3D()
   return (dt: number, player: Point) => {
     traffic.advance(dt, player)
-    for (let i = 0; i < cars.length; i++) {
+    for (let i = 0; i < traffic.bodies.length; i++) {
       const body = traffic.bodies[i]
-      cars[i].position.set(body.x, .009 + Math.sin((body.x + body.z) * 3.6) * .009, body.z)
-      cars[i].rotation.y = body.yaw
+      pose.position.set(body.x, 0, body.z)
+      pose.rotation.y = body.yaw
+      pose.updateMatrix()
+      shade.setMatrixAt(i, pose.matrix)
+      pose.matrix.elements[13] = .007 + Math.sin((body.x + body.z) * 3.6) * .007
+      cars.setMatrixAt(i, pose.matrix)
     }
+    cars.instanceMatrix.needsUpdate = shade.instanceMatrix.needsUpdate = true
   }
 }
 
-export function createTown(scene: Scene, low: boolean, district: District) {
+export function createTown(scene: Scene, low: boolean, district: District, high = false) {
   const chennai = district.course === 'ta'
   const root = new Group()
   const originalFog = scene.fog
@@ -180,18 +198,14 @@ export function createTown(scene: Scene, low: boolean, district: District) {
   scene.fog = district.style ? new Fog(district.style.sky[1], 22, 79)
     : chennai ? new Fog('#ffead7', 23, 84) : new Fog('#cae9ed', 20, 73)
   scene.background = new Color('#72c6f4')
-  const sun = new DirectionalLight('#ffedc8', 2.72)
-  sun.castShadow = true
+  const sun = new DirectionalLight('#ffebcc', 2.67)
   sun.position.set(-18, 32, 15)
-  sun.shadow.mapSize.setScalar(low ? 1024 : 2048)
-  Object.assign(sun.shadow.camera, { left: -20, right: 20, bottom: -20, top: 20, near: .5, far: 83 })
-  sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.bias = -.00038
-  sun.shadow.normalBias = .032
-  sun.shadow.radius = 2.1
-  root.add(sun, sun.target, new HemisphereLight('#fff6ed', '#efcbb6', 1.94))
+  const rim = new DirectionalLight('#d1efff', .46)
+  rim.position.set(7, 6, -11)
+  root.add(sun, sun.target, rim, new HemisphereLight('#dcedff', '#ffd3ab', 1.77))
 
-  const material = new MeshLambertMaterial({ vertexColors: true })
+  const { finish, detail } = streetMaterials()
+  const material = finish(new MeshLambertMaterial({ vertexColors: true }))
   const signs = new Maker()
   function scenery(draw: (a: Maker) => void, cast = true) {
     const a = new Maker(signs)
@@ -206,7 +220,11 @@ export function createTown(scene: Scene, low: boolean, district: District) {
   scenery(a => furniture(a, low, chennai, district.style?.paint))
   scenery(a => roadPaint(a, chennai, district.style?.paint), false)
   scenery(a => skyline(a, district), false)
-  const ferries = district.boats && scenery(district.boats, false)
+  const hulls: Hull[] = []
+  const ferries = district.boats && scenery(a => {
+    district.boats?.(a)
+    hulls.push(...a.hulls)
+  }, false)
   const houses = lots.map(lot => scenery(a => district.building(a, lot.rect, lot.yaw, lot.tint, lot.sign)))
   const labels = makeSigns(low, district.labels, district.course)
   root.add(new Mesh(signs.bake(), new MeshBasicMaterial({ map: labels, toneMapped: false })))
@@ -233,8 +251,8 @@ export function createTown(scene: Scene, low: boolean, district: District) {
     o.rotation.y = streets.reduce((a, b) => Math.abs(z - a) < Math.abs(z - b) ? a : b) > z ? 0 : pi
   })
 
-  const ground = paving(low, district)
-  const pavement = new Mesh(new PlaneGeometry(groundSize, groundSize), new MeshLambertMaterial({ map: ground }))
+  const ground = paving(low, district, high)
+  const pavement = new Mesh(new PlaneGeometry(groundSize, groundSize), finish(new MeshLambertMaterial({ map: ground })))
   pavement.rotation.x = -pi / 2
   pavement.receiveShadow = true
   const dome = sky(chennai, district.style)
@@ -244,19 +262,51 @@ export function createTown(scene: Scene, low: boolean, district: District) {
   const puff = new Object3D()
   steam.frustumCulled = false
   root.add(pavement, dome, clouds, steam)
+  const sea = waterfront(district.course) ? tide(district.course, scene.fog.color, detail, hulls) : undefined
+  if (sea) root.add(sea.mesh)
   const traffic = vehicles(root, material, district)
   scene.add(root)
   let lastTime = 0
+  let range = 0
+  function setQuality(quality: Quality) {
+    const budget = quality === 'low', fine = quality === 'high'
+    sun.castShadow = !budget
+    const resolution = fine ? 2048 : 1024
+    if (sun.shadow.map && (budget || sun.shadow.mapSize.x !== resolution)) {
+      sun.shadow.map.dispose()
+      sun.shadow.map = null
+    }
+    sun.shadow.mapSize.setScalar(resolution)
+    const span = fine ? 20 : 15
+    Object.assign(sun.shadow.camera, { left: -span, right: span, bottom: -span, top: span, near: .5, far: 74 })
+    sun.shadow.camera.updateProjectionMatrix()
+    sun.shadow.bias = fine ? -.00018 : -.00026
+    sun.shadow.normalBias = fine ? .021 : .031
+    sun.shadow.radius = fine ? 2.05 : 1.38
+    range = (budget ? 52 : fine ? 72 : 63) ** 2
+    if (sea) sea.uniforms.sparkle.value = budget ? .58 : fine ? 1 : .84
+    for (const texture of [detail, ground, labels]) {
+      const anisotropy = texture === detail ? fine ? 2 : 1 : fine ? 8 : budget ? 2 : 4
+      if (texture.anisotropy !== anisotropy) {
+        texture.anisotropy = anisotropy
+        texture.needsUpdate = true
+      }
+    }
+  }
+  setQuality(low ? 'low' : high ? 'high' : 'medium')
   return {
+    setQuality,
     update(time: number, player: Point) {
       const dt = Math.max(0, Math.min(.1, time - lastTime))
       lastTime = time
       traffic(dt, player)
       clouds.rotation.y = time * .007
       dome.position.set(player.x, 0, player.z)
+      if (sea) sea.uniforms.tideTime.value = time
       if (ferries) {
-        ferries.position.y = Math.sin(time * 1.76) * .112
+        ferries.position.y = Math.sin(time * 1.76) * .061
         ferries.position.z = Math.sin(time * .35) * .7
+        if (sea) sea.uniforms.drift.value = ferries.position.z
       }
       for (let j = 0; j < 4; j++) {
         const t = (j / 4 + time * .76) % 1
@@ -273,7 +323,7 @@ export function createTown(scene: Scene, low: boolean, district: District) {
       sun.target.position.set(x, 0, z)
       for (let i = 0; i < houses.length; i++) {
         const { x, z } = lots[i].rect
-        houses[i].visible = (x - player.x) ** 2 + (z - player.z) ** 2 < (low ? 54 : 69) ** 2
+        houses[i].visible = (x - player.x) ** 2 + (z - player.z) ** 2 < range
       }
     },
     dispose() {
@@ -283,6 +333,8 @@ export function createTown(scene: Scene, low: boolean, district: District) {
       sun.shadow.dispose()
       labels.dispose()
       ground.dispose()
+      detail.dispose()
+      sea?.uniforms.wake.value.dispose()
       const geometries = new Set<BufferGeometry>()
       const materials = new Set<Mesh['material']>()
       root.traverse(obj => {

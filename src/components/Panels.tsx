@@ -1,3 +1,5 @@
+import { ActivityLink } from './ActivityLink'
+import { Stickers } from './Stickers'
 import { ToolButton } from './ToolButton'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
@@ -20,12 +22,15 @@ import {
   X,
 } from 'lucide-react'
 import { destinations } from '../data/destinations'
-import { missionsFor } from '../data/missions'
-import { equip, goods, storyCount, unlocked, type Game, type Update } from '../services/game'
+import { inStory, routeFor, routeMissions } from '../data/missions'
+import { storyLead } from '../../supabase/functions/tea/story'
+import { cityStoryFocus, equip, followCityStory, goods, rewarded, storyCount, toggleAdventure, unlocked, type Game, type Update } from '../services/game'
 import { getTip } from '../services/voice'
+import { speakingReview, type StudyProps } from '../services/study'
 import { distance } from '../world/motion'
 import { spots } from '../world/layout'
 import { Kili } from './Art'
+import { Portrait } from './NpcPortrait'
 import { cue } from '../audio/cues'
 import { symbols, type Navigate } from './Hud'
 import { Atlas } from './Atlas'
@@ -79,29 +84,80 @@ export function Sheet({
 
 export function Journal({
   game: g,
+  update,
   go,
   track,
   map,
   player,
-}: Pick<Panel, 'game' | 'go'> & { track: (index: number) => void; map: boolean; player: Game['position'] }) {
-  const missions = missionsFor(g.course)
+}: Panel & { track: (index: number) => void; map: boolean; player: Game['position'] }) {
+  const missions = routeMissions(g)
+  const route = routeFor(g)
+  const activeStory = g.adventure?.active
   const count = g.completed.filter((i) => i < storyCount).length
+  const focus = cityStoryFocus(g)
   return (
     <Sheet
       title={map ? destinations[g.course].city + ' map' : 'Missions'}
       icon={map ? <MapIcon /> : <ScrollText />}
-      wide={map}
-      label={map ? 'Explore · North up' : count + ' of ' + storyCount + ' story missions complete'}
+      wide={map || activeStory}
+      label={map ? 'Explore · North up' : (activeStory ? 'City Story' : 'Original route') + ' · ' + count + ' of 6 complete'}
       go={go}
     >
       <div className={map ? 'k-map-page' : ''}>
         {map && <Atlas game={g} player={player} />}
-        <div className="k-journal">
-          {missions.map((m, i) => {
+        <div className={'k-journal' + (activeStory && !map ? ' k-levels' : '')}>
+          {!map && <div className="k-story-intro">
+            <Kili size={78} scarf={g.scarf} flower={g.accessory === 'bloom'} />
+            <div>
+              <strong>{activeStory ? 'A day in ' + destinations[g.course].city : 'City Story · Six levels in ' + destinations[g.course].city}</strong>
+              <p>{activeStory
+                ? focus.finished ? 'You finished all six levels. Revisit any conversation below.'
+                  : storyLead(g.course, focus.index)
+                : 'Catch a ride, help a local with a missing order and take it to the counter. Six connected conversations.'}</p>
+              <small>Both routes save your place. Each stop pays once.</small>
+            </div>
+            <div className="k-route-actions">
+              <button className="k-cta" onClick={() => {
+                update(followCityStory)
+                go('Explore')
+              }}>{!g.adventure ? 'Start City Story' : focus.finished ? 'Revisit City Story' : 'Continue City Story'}</button>
+              {activeStory && <button className="k-alt" onClick={() => {
+                update(toggleAdventure)
+                go('Explore')
+              }}>Original route</button>}
+            </div>
+          </div>}
+          {route.map((i, position) => {
+            const m = missions[i]
             const active = i === g.target,
               done = g.completed.includes(i),
               open = unlocked(g, i),
               Icon = symbols[i]
+            if (!map && inStory(g, i)) {
+              const turns = m.turns.length
+              const progress = done ? turns : g.steps[i]
+              return (
+                <button key={i} className={'k-story-stop' + (active ? ' selected' : '')}
+                  aria-current={active ? 'step' : undefined} disabled={!open} onClick={() => track(i)}>
+                  <Portrait index={i} course={g.course} />
+                  <div>
+                    <div className="k-stop-meta">
+                      <b>Level {position + 1}</b>
+                      {!open ? <><Lock /> Locked</> : done ? <><Check /> Completed</>
+                        : active ? 'Tracking' : 'Available'}
+                    </div>
+                    <strong>{m.title}</strong>
+                    <span>{m.npc} · {m.place}</span>
+                  </div>
+                  <p>{m.objective}</p>
+                  <div className="k-stop-foot">
+                    <span>{progress}/{turns} turns</span>
+                    <span>{rewarded(g, i) ? 'Reward claimed' : '+' + m.xp + ' XP · ' + m.coins + ' coins'}</span>
+                    {open && <b>{done ? 'Replay' : active || progress ? 'Continue' : 'Track'} <Navigation /></b>}
+                  </div>
+                </button>
+              )
+            }
             return (
               <div key={m.title}>
                 {i === storyCount && <small className="k-subhead">Meet the neighbours</small>}
@@ -110,14 +166,14 @@ export function Journal({
                   disabled={!open}
                   onClick={() => track(i)}
                 >
-                  <span>{map ? i + 1 : !open ? <Lock /> : done ? <Check /> : <Icon />}</span>
+                  <span>{map ? position + 1 : !open ? <Lock /> : done ? <Check /> : <Icon />}</span>
                   <div>
                     <strong>{map ? m.place : m.title}</strong> {active && <em>Tracking</em>}
                     <p>{map ? m.npc + ' · ' + m.title : m.place + ' · ' + m.npc}</p>
-                    {!open ? <p>Finish “{missions[i - 1].title}” first</p> : !map && <p>{m.objective}</p>}
+                    {!open ? <p>Finish “{missions[route[position - 1]].title}” first</p> : !map && <p>{m.objective}</p>}
                   </div>
                   <div>
-                    {!map && !done && (
+                    {!map && !rewarded(g, i) && (
                       <small>
                         +{m.xp} XP · {m.coins} coins
                       </small>
@@ -202,11 +258,13 @@ export function Inventory({ game: g, update, go }: Panel) {
           })}
         </div>
       </div>
+      <Stickers game={g}/>
     </Sheet>
   )
 }
-export function Companion({ game: g, go, near }: Pick<Panel, 'game' | 'go'> & { near:number }) {
-  const m = missionsFor(g.course)[g.target],
+export function Companion({ game: g, go, near, review }: Pick<Panel, 'game' | 'go'> & Pick<StudyProps,'review'> & { near:number }) {
+  const revisit = speakingReview(g)
+  const m = routeMissions(g)[g.target],
     step = g.steps[g.target],
     turn = m.turns[step]
   const request = useRef<AbortController | null>(null)
@@ -224,7 +282,7 @@ export function Companion({ game: g, go, near }: Pick<Panel, 'game' | 'go'> & { 
     request.current = controller
     setBusy(true)
     try {
-      const message = await getTip(g.target, step, controller.signal, g.language, g.course)
+      const message = await getTip(g.target, step, controller.signal, g.language, g.course, inStory(g, g.target))
       if (controller.signal.aborted) return
       cue('hint')
       setTip(message)
@@ -244,13 +302,14 @@ export function Companion({ game: g, go, near }: Pick<Panel, 'game' | 'go'> & { 
           size={149}
         />
         <div>
+          <div className="ka-opportunities"><ActivityLink id="talk" disabled={busy}/></div>
           <div className="k-speech">
             <small>Where to next</small>
             {g.name}, follow the mint diamond to {m.npc} at {m.place}. {turn.goal}.
           </div>
-          {[1,4,5].includes(near) && <div className="k-buttons">
+          {!inStory(g, near) && [1,4,5].includes(near) && <div className="k-buttons">
             <ToolButton tab={near === 1 ? 0 : 1}
-              seed={near === 1 ? missionsFor(g.course)[1].turns[0].reply.ml : undefined}
+              seed={near === 1 ? routeMissions(g)[1].turns[0].reply.ml : undefined}
               label={near === 1 ? 'Practise asking for a ride?' : near === 4 ? 'Need help understanding a ticket?' : 'Let’s read the menu together.'} />
           </div>}
           <div className="k-phrase">
@@ -286,6 +345,10 @@ export function Companion({ game: g, go, near }: Pick<Panel, 'game' | 'go'> & { 
               <Compass />
               View on map
             </button>
+            <ToolButton tab={2} label="Useful phrases" help={{ mission: g.target, step, purpose: 'phrases', fromKili: true }}/>
+            {review && revisit && <button className="k-alt" onClick={()=>review(revisit.mission,revisit.step)}>
+              <RefreshCw/> Revisit · {revisit.goal}
+            </button>}
           </div>
         </div>
       </div>

@@ -1,12 +1,12 @@
 # Optional progress sync
 
-A guest can play and keep local progress without a Supabase account. Voice uses the existing private Edge Function gateway independently of the optional database. Connecting a Supabase client never sends Sarvam keys or gateway tokens to the browser.
+Guest progress works without a Supabase account. Optional account sync stores game progress separately from the [Kili session quota](KILI.md#daily-voice-limit) and [spending ledger](SARVAM_BUDGET.md). Public guest play requires no database migration.
 
-Both cities fit the existing version-1 JSON snapshot. The client upgrades a single-language save as Malayalam, stores inactive course records under `parked`, and shares one wallet per player. No new SQL or changes to deployed data are needed for the two-language update. The original migration remains available for a new installation.
+All ten cities use the version-1 snapshot format. The client upgrades a legacy single-language save as Malayalam, stores inactive course records under `parked` and shares one wallet per player. The progress table is independent of the two accounting migrations.
 
 ## Enabling another project
 
-1. Review `supabase/migrations/20261226074701_karka_progress.sql` and apply it to a disposable development project. Run `supabase link --project-ref YOUR_PROJECT_REF` and inspect `supabase db push --linked --dry-run` before running `supabase db push --linked`. On an existing database, check its migration history first.
+1. Review [`20261226074701_karka_progress.sql`](../supabase/migrations/20261226074701_karka_progress.sql) and the destination’s migration history. With separate approval, apply the reviewed migration in a disposable development project first. Check the full plan for unrelated pending migrations before any hosted change.
 2. Enable email/password sign-in and add the local app origin to the Auth redirect allowlist. Optionally configure Google in Supabase Auth. Keep OAuth client secrets in the provider dashboard.
 3. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the ignored local development environment. Use a browser-safe key beginning with `sb_publishable_`. Once Auth and the migration are ready, set `VITE_SUPABASE_SYNC_ENABLED=true`. Optionally set `VITE_SUPABASE_GOOGLE=true`. Restart Vite. When the public configuration is absent, Progress runs locally and hides account controls.
 4. In Progress, create an account or sign in. After an email or Google redirect, return to Progress in the original browser to finish the PKCE flow. Use **Save to cloud** to copy guest progress to the signed-in account. On another device sign in, check the cloud XP, mission count and timestamp, then use **Restore**.

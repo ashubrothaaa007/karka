@@ -1,0 +1,67 @@
+.kt-call .kv-disabled,.kv-top,.kv-actions,.kv-window label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.kt-call .kv-disabled,.kt-call .kv-launch { margin-top: 12px }
+.kt-call .kv-launch { background: #bdf2a3; color: #124736; width: 100% }
+.kv-window {
+  margin: auto;
+  max-height: 92dvh;
+  width: min(470px,94vw);
+  background: #fffaf0;
+  color: #133c39;
+  padding: 20px;
+  border: 0;
+  border-radius: 22px;
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.kv-window::backdrop { background: #0a272bc9 }
+.kv-top,.kv-actions { justify-content: space-between }
+.kv-actions { flex-wrap: wrap; margin-top: 14px }
+.kv-top button { width: 42px }
+.kv-window p { margin-top: 10px }
+.kv-window [role=status] { text-align: center; color: #256440; font-size: 17px; font-weight: 950 }
+.kv-window [data-phase]::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ad7520;
+  margin-right: 8px;
+}
+.kv-window [data-phase=listening]::before { background: #188252 }
+.kv-window [data-phase=speaking]::before { background: #137396 }
+.kv-captions { max-height: min(23dvh,180px); overflow-y: auto; overscroll-behavior: contain }
+.kv-actions button { flex: 1 1 auto }
+.kv-top button { flex-shrink: 0 }
+.kv-face {
+  display: grid;
+  place-items: center;
+  margin: 14px 0;
+  padding: 8px;
+  border-radius: 22px;
+  background: radial-gradient(circle,#fff2b9 42%,#cff6c4 43%,#9eddd5);
+}
+.kv-window label { background: #f5ecd4; padding: 12px; border-radius: 14px; font-size: 14px; margin-top: 16px }
+.kv-window input { accent-color: #1e7649; width: 20px; height: 20px; flex-shrink: 0 }
+.kv-window .kv-mode { display: grid; padding: 0; background: transparent }
+.kv-mode select { min-width: 0; background: #fff; border: 1px solid #89a99a; min-height: 44px; border-radius: 12px; padding: 6px 12px; font-size: 16px }
+.kv-window .kv-time { font-size: 14px; font-weight: 800; text-align: center; color: #3d5e55; margin-top: 2px }
+.kv-window .kv-end { background: #ae3525; color: white }
+.kv-window .kv-end:enabled:hover { background: #852819 }
+@media(max-width:480px),(max-height:780px) {
+  .kv-window { padding: 14px; font-size: 14px }
+  .kv-face { margin: 8px 0; padding: 4px }
+  .kv-face .kili { width: min(144px,20dvh); height: auto }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .kv-face .kili-head { transform-origin: 54px 62px; animation: kt-nod 4.7s ease-in-out infinite }
+  .kv-face .kili-speaking .kili-mouth { animation: none; transform: scaleY(var(--mouth,1)) }
+}
+@media(prefers-reduced-motion:reduce) {
+  .kv-face .kili * { animation: none !important }
+}

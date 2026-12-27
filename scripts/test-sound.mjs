@@ -168,6 +168,10 @@ async function check(browser, url, mobile) {
     await click('Continue')
     await click('Start exploring')
     await city('ta')
+    if (!(await button('Missions').isVisible())) await click('Open menu')
+    await click('Missions')
+    await click('Original route')
+    await button('Current mission').waitFor()
     assert(!clips.has('street-ml'), 'Kochi street loaded in Chennai')
     const initial = await settled()
     assert(initial > 0.00001, 'City mix is silent')
@@ -240,6 +244,7 @@ async function check(browser, url, mobile) {
     await page.keyboard.press('e')
     for (let i = 0; i < 4; i++) {
       await click('Use example')
+      await click('Send reply')
       if (i === 3) {
         const before = await snapshot()
         await click('Finish mission')

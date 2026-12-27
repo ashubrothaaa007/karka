@@ -1,3 +1,5 @@
+import { useContext } from 'react'
+import { ActivityContext } from './ActivityLink'
 import { ToolButton } from './ToolButton'
 import { useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import {
@@ -12,6 +14,8 @@ import {
   Compass,
   Footprints,
   Flame,
+  Flag,
+  Gamepad2,
   Map as MapIcon,
   MapPin,
   Menu,
@@ -39,14 +43,17 @@ import {
 } from 'lucide-react'
 import { getSound, setSound, subscribeSound } from '../audio/preferences'
 import { locationLabel, type Course } from '../data/destinations'
-import { missionsFor } from '../data/missions'
-import { level, streak, unlocked, type Game } from '../services/game'
+import { storyPapers } from '../../supabase/functions/tea/story'
+import { inStory, routeFor, routeMissions } from '../data/missions'
+import { cityStoryFocus, level, rewarded, streak, unlocked, type Game } from '../services/game'
 import type { Input } from '../world/motion'
 import { Avatar, Kili } from './Art'
 
 export type Page =
   | 'Explore'
+  | 'Story Mode'
   | 'Learning Path'
+  | 'Mini Games'
   | 'Missions'
   | 'Progress'
   | 'Inventory'
@@ -71,8 +78,10 @@ export const symbols = [
 ]
 const tabs = [
   ['Explore', Compass, ''],
+  ['Story Mode', BookOpen, ''],
   ['Learning Path', Route, ''],
-  ['Missions', ScrollText, 'J'],
+  ['Mini Games', Gamepad2, ''],
+  ['Missions', Flag, 'J'],
   ['Progress', ChartNoAxesColumn, ''],
   ['Inventory', Backpack, 'I'],
 ] as const
@@ -100,6 +109,7 @@ export function Rail({ page, go, wide = false }: { page: Page; go: Navigate; wid
       <button
         className="k-hamburger k-glass"
         aria-label={mobile ? 'Hide menu' : 'Open menu'}
+        aria-expanded={mobile}
         onClick={() => setMobile(!mobile)}
       >
         {mobile ? <X /> : <Menu />}
@@ -201,6 +211,9 @@ type Props = {
   game: Game
   go: Navigate
   input: Input
+  walking: boolean
+  walk: () => void
+  startStory: () => void
   near: number
   talk: () => void
   minutes: number
@@ -223,12 +236,17 @@ function SoundToggle() {
   )
 }
 
-export function Hud({ game: g, go, input, near, talk, minutes, saved, available }: Props) {
-  const missions = missionsFor(g.course)
+export function Hud({ game: g, go, input, near, talk, minutes, saved, available, walking, walk, startStory }: Props) {
+  const activities = useContext(ActivityContext)
+  const missions = routeMissions(g)
+  const route = routeFor(g)
   const m = missions[g.target],
     done = g.completed.includes(g.target),
     local = missions[near]
   const Symbol = symbols[g.target]
+  const connected = inStory(g, g.target)
+  const paper = local && inStory(g, near) && unlocked(g, near)
+    ? storyPapers(g.course)[near === 0 ? 4 : near] : undefined
   const hour = Math.floor(minutes / 60) % 24
   const Day = hour >= 6 && hour < 19 ? Sun : Moon
   const [fold, setFold] = useState(false)
@@ -261,7 +279,7 @@ export function Hud({ game: g, go, input, near, talk, minutes, saved, available 
               <Avatar shirt={g.shirt} avatar={g.avatar} />
             </span>
             <div className="k-level">
-              <strong>Level {level(g)}</strong>
+              <strong>Player Lv. {level(g)}</strong>
               <small>{g.xp % 250} / 250 XP</small>
               <span>
                 <i style={{ width: (g.xp % 250) / 2.5 + '%' }} />
@@ -280,27 +298,27 @@ export function Hud({ game: g, go, input, near, talk, minutes, saved, available 
             <CirclePause />
           </button>
         </div>
-        <div className={'k-objective k-glass' + (fold ? ' folded' : '')}>
+        <div className={'k-objective k-glass' + (fold ? ' folded' : '') + (connected ? ' k-city-goal' : '')}>
           <button onClick={() => setFold(!fold)} className="k-banner" aria-expanded={!fold}>
             <ScrollText />
-            {done ? 'Mission replay' : 'Current mission'}
+            {connected ? 'City Story — Level ' + (route.indexOf(g.target) + 1) + ' of 6' : done ? 'Mission replay' : 'Current mission'}
             <ChevronRight />
           </button>
           <button onClick={() => go('Missions')} className="k-objective-body">
             <strong>{m.title}</strong>
             <span>
               <MapPin />
-              {m.place} · {m.npc}
+              {m.npc} · {m.place}
             </span>
-            <p>{m.objective}</p>
+            <p>{connected ? m.turns[g.steps[g.target]].goal : m.objective}</p>
           </button>
           <button onClick={() => go('Map')} className="k-amounts">
             <span>
               <Navigation />
               <b data-range /> m
             </span>
-            {done ? (
-              <span>Completed</span>
+            {rewarded(g, g.target) ? (
+              <span>{done ? 'Completed' : 'Reward claimed'}</span>
             ) : (
               <>
                 <span>
@@ -314,6 +332,18 @@ export function Hud({ game: g, go, input, near, talk, minutes, saved, available 
               </>
             )}
           </button>
+          {!fold && !connected && (
+            <button className="k-story-link" onClick={startStory}>
+              <Route size={16} /> {cityStoryFocus(g).finished ? 'Replay City Story' : g.adventure ? 'Continue City Story' : 'Start City Story'} <ChevronRight size={16} />
+            </button>
+          )}
+          {!fold && connected && (
+            <button className="k-story-link" onClick={near === g.target ? talk : walk}>
+              {near === g.target ? <Mic size={16}/> : <Footprints size={16}/>}
+              {near === g.target ? 'Speak with ' + m.npc : walking ? 'Stop walking' : 'Walk with Kili'}
+              <ChevronRight size={16} />
+            </button>
+          )}
         </div>
       </div>
       {!g.simplified && (
@@ -324,7 +354,7 @@ export function Hud({ game: g, go, input, near, talk, minutes, saved, available 
               <b data-range /> m
             </span>
           </div>
-          <button id="k-friend" hidden aria-label="Talk to Kili" onClick={() => go('Kili')} />
+          <button id="k-friend" hidden aria-label="Talk to Kili" onClick={() => activities?.open('talk')} />
         </>
       )}
       <div className="k-southeast">
@@ -370,7 +400,7 @@ export function Hud({ game: g, go, input, near, talk, minutes, saved, available 
       {local && (
         <div className="k-proximity k-glass">
           <small>
-            {local.place} · {local.role}
+            {local.place} · {paper ? paper.title : local.role}
           </small>
           <strong>
             {local.npc} <i>·</i> {local.title}
@@ -397,7 +427,7 @@ export function Hud({ game: g, go, input, near, talk, minutes, saved, available 
             </button>
           ) : (
             <button onClick={() => go('Missions')}>
-              <LockKeyhole size={16} /> Finish {missions[near - 1].title} first
+              <LockKeyhole size={16} /> Finish {missions[route[route.indexOf(near) - 1]].title} first
             </button>
           )}
         </div>

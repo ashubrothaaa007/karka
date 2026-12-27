@@ -61,6 +61,7 @@ export function Kili({
           </g>
         ))}
         <path fill={tint(scarf)} stroke="#143d46" strokeWidth="2" d="M29 59q-7 22 26 19l16 15 6-24-6-11z" />
+        <g className="kili-head">
         <path
           d="M51 17q-6-6-15-4 6-10 17-3l-1-6q11 2 13 13 22 4 26 22 12 31-37 31Q7 70 15 42q4-22 36-25Z"
           fill="#ffb635"
@@ -120,6 +121,7 @@ export function Kili({
             <circle r="6" fill="#ffd64c" />
           </g>
         )}
+        </g>
       </g>
     </svg>
   )

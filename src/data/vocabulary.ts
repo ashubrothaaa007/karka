@@ -97,3 +97,23 @@ export function unitsFor(course: Course) {
 export function vocabularyFor(course: Course) {
   return words[course]!
 }
+
+// Preserve combining marks. A short word (e.g. Telugu ఏ, Roman "e")
+// must never match the middle of an unrelated word.
+function phraseText(text: string) {
+  return text.normalize().toLowerCase().replace(/[\u200b-\u200d]/gu, '')
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
+}
+
+export function mentionedIn(text: string) {
+  const input = ' ' + phraseText(text) + ' '
+  const has = (term: string) => !!term && input.includes(' ' + term + ' ')
+  return (word: Vocab) => {
+    const native = phraseText(word.ml)
+    if (has(native) || has(phraseText(word.roman))) return true
+    // A few cards teach a stem through an inflected example. Limit extra
+    // forms to that exact authored token, e.g. बाजार in बाजारात.
+    const example = phraseText(word.example.ml).split(' ')
+    return !example.includes(native) && example.some(t => t.startsWith(native) && has(t))
+  }
+}

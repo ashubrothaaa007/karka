@@ -1,16 +1,32 @@
 # KARKA speech, translation and document learning
 
-KARKA uses one same-origin endpoint for speech, tutoring, translation and reading practice. The [private Edge Function](../supabase/functions/tea/server.ts) calls Sarvam. The browser never needs a provider credential.
+**Public release** · Use [course practice](../README.md#quick-start). [Source controls](../supabase/functions/tea/release.ts) disable paid lessons, authoring and real-time calls. The rest of this document describes the optional online interfaces. The browser never needs provider credentials.
 
 ## Running locally
 
 Use `pnpm dev` for **offline practice**. Scripted replies are checked against authored alternatives without an AI score. If a suitable device voice is available, the browser can read the selected language. Otherwise use the written pronunciation guide. Provider-backed translation, document processing and live feedback require the service.
 
-For live development, start Docker and supply `SARVAM_API_KEY` in the private server environment or the ignored `supabase/functions/.env` file. Run `pnpm dev:voice` and open [the local app](http://127.0.0.1:5173). The [runner](../scripts/voice-dev.mjs) creates a fresh gateway token for the process. If the default ports are in use, `pnpm dev:voice --alternate` uses [port 5174](http://127.0.0.1:5174) and Edge Runtime port 54330. Restart after editing the function or changing secrets.
+The [local voice runner](../scripts/voice-dev.mjs) is reserved for separately approved online development. It requires Docker, replacement credentials in private server settings, the [shared spending ledger](SARVAM_BUDGET.md) and a reviewed release of the applicable server path. Old environment values cannot enable paid requests.
 
-The startup `health` request checks gateway and function configuration. It makes no inference request and cannot establish provider credit, model entitlement or audio-device access. Opening a live conversation can request synthesis immediately. Use only test content you are comfortable sending to the provider.
+The startup `health` request makes no inference request and cannot establish provider credit, model entitlement or audio-device access. The expected public response is `ready: false`.
+
+### Diagnosing a separately provisioned development server
+
+1. For an approved online build, start Docker and the private runner on its alternate port. The plain `pnpm dev` server supports offline practice. Progress and microphone permissions belong to the browser origin, including the port.
+2. This PowerShell check should return `ready: true` only on a working, separately enabled voice server. Keep the exact host, origin, method and client header. A plain browser GET cannot check this endpoint.
+
+```powershell
+$origin = 'http://127.0.0.1:5174'
+Invoke-RestMethod -Method Post -Uri "$origin/api/tea" -ContentType 'application/json' -Headers @{ Origin = $origin; 'x-karka-client' = 'lesson' } -Body '{"action":"health"}'
+```
+
+3. A 404 usually means plain Vite is serving the page. If the server is unreachable, check Docker and the runner output. A 403 indicates that the client, origin or host check failed. The runner creates its own temporary server token. Never paste a provider key or gateway token into a browser request.
+4. Choose **Retry voice practice** on the voice server. **Record** appears after a successful health response and is enabled when the NPC finishes playing. Allow microphone access when you choose to record. An offline message about unavailable Tamil audio means the browser could not find a matching device voice. It does not establish a Bulbul failure.
+5. If a transcript is already visible and evaluation fails, check the words and press **Send** again when ready. Resubmitting the text can incur a new evaluation charge. A fresh recording is optional.
 
 ## Requests and limits
+
+Connected conversations and tips set `story: true` with an explicit course. The gateway checks for the matching marker from the private handler. A mismatched response leaves the current objective open. The browser can recover using scripted practice. Original clients omit this field. The [optional services guide](PROVIDERS.md) covers the additional `assistance`, `retryHint`, `relatedPhrases` and consented diary requests.
 
 Send `POST /api/tea` with `x-karka-client: lesson`. The [production handler](../api/tea.ts) checks the canonical HTTPS origin, host, media type and firewall decision. It forwards only the required request headers and a server-side token to the private function. The [contract](../supabase/functions/tea/contract.ts) limits the request size and validates returned fields. The production response is marked private and non-cacheable.
 
@@ -22,6 +38,7 @@ JSON requests have a 12,000-byte limit. Set `target` to the selected course code
 | `audio/wav` body | Raw mono PCM, 16-bit, 16 kHz, up to 15 seconds | Editable `transcript` |
 | `conversation` | Numeric `mission`, `step`, learner `text`, `history`, optional `difficulty` | Validated `answer` with NPC reply and assessment |
 | `tip` | `mission`, `step`, optional explanation `language` | Kili’s contextual `tip` |
+| `kili` | Opt-in mode, course, difficulty, current prompt, learner text and up to four recent exchanges. See the [request contract](../supabase/functions/tea/kili.ts). | [Ungraded follow-up](KILI.md), English meaning, expression, optional validated coaching note and practice state |
 | `speak` | Native `text` up to 260 characters, optional `mission` | Base64 WAV in `audio` |
 | `translate` | `text`, `direction` of `fromEnglish` or `toEnglish` | `translation` |
 | PNG, JPEG or PDF body | Raw bytes and explicit consent header | `pending` status and signed `ticket` |
@@ -95,6 +112,8 @@ For example, this same-origin JSON request asks for the English meaning of a Guj
 
 ## Scan & Learn
 
+Sarvam describes a [45-day default retention period](https://docs.sarvam.ai/doc-ai/resources/data-retention) for uploaded documents and results. Enterprise contracts can vary. The in-conversation reader draws a PNG containing the published sample lines only. The learner can bypass upload entirely. A scan must be explicitly confirmed against the print before the app offers a translation or a source-checked vocabulary guide. The comprehension prompt comes from the authored paper. Its answer belongs in the ongoing NPC exchange. OCR and machine assistance make no progress writes.
+
 Use a sample menu or a non-sensitive test image first. An upload sends the document to Sarvam for processing. The app does not retain the original file in a progress snapshot. Provider-side retention is separate. A ticket’s expiry limits access through KARKA and gives no assurance of provider deletion. Avoid private identities, addresses, ticket identifiers or financial details. Saving a phrase can preserve part of the source in browser storage and an optional cloud snapshot.
 
 1. **Upload with consent.** Send a raw file up to 2 MiB with the course header and `x-karka-consent: yes`. The [document handler](../supabase/functions/tea/documents.ts) checks file structure and media type. JPEG and PNG images are limited to 4,096 pixels per side and 12 million pixels in total. Only simple single-page PDF files are accepted. Encrypted, interactive and some compressed PDFs are rejected. The server supplies a generic filename and requests printed JSON output from [Document AI](https://docs.sarvam.ai/doc-ai/getting-started/overview) at `/doc-ai/v1/job/parse`.
@@ -106,7 +125,7 @@ Use a sample menu or a non-sensitive test image first. An upload sends the docum
 ## Verification and service boundaries
 
 - `pnpm test` runs local checks without provider credits. [Curriculum tests](../tests/packs.test.ts) cover the added packs and cross-course progress. [Regional voice tests](../tests/regionalVoice.test.ts), [document tests](../tests/documents.test.ts) and [gateway tests](../tests/gateway.test.ts) exercise request routing, mocked responses and failure handling.
-- `pnpm test:voice` exercises Malayalam and `pnpm test:voice --tamil` exercises Tamil against the configured local runner. Each is a **billable synthetic check** with four calls. The script synthesizes an order, transcribes it, evaluates it and synthesizes a reply. Add `--alternate` for the alternate runner. A pass does not verify human microphone access or other courses.
-- For a device check, grant microphone access, speak an order, inspect the transcript, send it and listen for the next question. Repeat after denying permission, switching to typing and interrupting playback. Check mission replay and wallet totals separately.
+- Excluded from offline checks. `pnpm test:voice` exercises Malayalam and `pnpm test:voice --tamil` exercises Tamil against the configured local runner. Each is a **billable synthetic check** with four calls. The script synthesizes an order, transcribes it, evaluates it and synthesizes a reply. Add `--alternate` for the alternate runner. A pass does not verify human microphone access or other courses.
+- For an authorised online device check, grant microphone access, speak an order, inspect the transcript, send it and listen for the next question. Repeat after denying permission, switching to typing and interrupting playback. Check mission replay and wallet totals separately.
 
-Automated local checks do not establish live provider success for a new course, translation or document operation. This integration uses turn-based speech and five provider products. Sarvam Voice Agents and a virtual phone are not enabled. They require verified account access, organisation and workspace identifiers, a deployed or committed agent application and a secure authenticated streaming path. See [Sarvam’s browser integration](https://docs.sarvam.ai/voice-agents/deploy/sdks/web) for the separate service.
+Automated local checks cannot establish live provider success. The [integration matrix](INTEGRATIONS.md) distinguishes eight service adapters, the [Voice Agents pilot](VOICE_AGENTS.md) and two [external authoring workflows](AUTHORING.md).

@@ -1,0 +1,245 @@
+.ca-wrap {
+  --ca-ink: #173f39;
+  --ca-leaf: #146b48;
+  --ca-edge: #dae3d4;
+  color: var(--ca-ink);
+  width: min(100%, 1040px);
+  margin: clamp(5px, 4vh, 42px) auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr);
+  gap: clamp(16px, 3.5vw, 44px);
+  align-items: start;
+  line-height: 1.48;
+  text-align: left;
+  font-weight: var(--k-reading);
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.ca-wrap :is(button, input, summary) {
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 850;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.ca-wrap button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 9px 13px;
+  border-radius: 14px;
+  background: white;
+  border: 1.5px solid #cddcc9;
+  box-shadow: 0 3px 0 #d9dfca;
+}
+.ca-wrap button:disabled { cursor: default; opacity: .65 }
+.ca-wrap button:hover:enabled, .ca-wrap button[aria-pressed="true"] {
+  background: #e3f4dd;
+  border-color: #75b795;
+}
+.ca-wrap button.ca-primary {
+  background: var(--ca-leaf);
+  color: white;
+  border-color: var(--ca-leaf);
+  box-shadow: 0 4px 0 #0a4c34;
+}
+.ca-wrap button.ca-primary:hover:enabled { background: #258258 }
+.ca-wrap :is(button, input, summary):focus-visible { outline: 3px solid #d87b14; outline-offset: 3px }
+.ca-wrap :is(.ca-tag, .ca-tip, .ca-success, .ca-slip, button, .ca-meter) .lucide {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+}
+.ca-wrap :is(.ca-art, .ca-card) { display: grid; min-width: 0; gap: 14px }
+.ca-art { align-self: start }
+.ca-scene {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2;
+  overflow: hidden;
+  display: block;
+  border-radius: 24px;
+  box-shadow: 0 4px 0 #15393122;
+}
+.ca-scene .kc-portrait { width: 64px; height: 64px; clip-path: inset(0 round 14px) }
+.ca-meter {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 14px;
+}
+.ca-meter span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  background: #e5e7d5;
+  border-radius: 12px;
+  color: #506452;
+  font-weight: 1000;
+  height: 23px;
+}
+.ca-meter b { padding-inline-start: 7px; font-weight: 1000 }
+.ca-meter .ca-lit, .ca-filmstrip .ca-lit { color: white; background: var(--ca-leaf); animation: ca-pop .42s both }
+.ca-card {
+  padding: clamp(18px, 2.25vw, 30px);
+  border-radius: 26px;
+  background: #fff;
+  border: 1px solid #e6e3d3;
+  box-shadow: 0 5px 0 #e8e3d2;
+}
+.ca-wrap .ca-tag {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ca-leaf);
+  font-size: 12px;
+  font-weight: 1000;
+  text-transform: uppercase;
+  letter-spacing: 1.1px;
+}
+.ca-card h3 {
+  font-size: clamp(23px, 2.5vw, 31px);
+  line-height: 1.16;
+  font-weight: var(--k-title);
+  text-wrap: balance;
+  letter-spacing: -.025em;
+  margin: 0;
+  outline: 0;
+}
+.ca-card h3 + p { margin-top: -7px; color: #52675c; font-size: 15px }
+.ca-choices { display: grid; gap: 11px }
+.ca-wrap .ca-option {
+  display: flex;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 12px;
+  font-size: 17px;
+  min-height: 60px;
+  padding: 11px 14px;
+  border-radius: 16px;
+  line-height: 1.65;
+  background: #fffef8;
+}
+.ca-option strong { min-width: 0; font-weight: 750 }
+.ca-option .ca-icon { width: 88px; height: 52px; flex-shrink: 0 }
+.ca-letter {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: #23543f;
+  background: #e9f3e4;
+  font-weight: 1000;
+  font-size: 14px;
+}
+.ca-wrap .ca-option.ca-retry { background: #fff5d9; border-color: #d49021 }
+.ca-wrap .ca-option.ca-right { background: #dff5d9; border-color: #4a9e5e; opacity: 1 }
+.ca-right .ca-letter { color: white; background: var(--ca-leaf) }
+.ca-wrap .ca-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px }
+.ca-tools button { flex-grow: 1 }
+.ca-tools [role="timer"] { font-size: 14px; color: #784212 }
+.ca-speech, .ca-tip, .ca-success, .ca-slip {
+  padding: 14px 17px;
+  border-radius: 17px;
+  font-size: 15px;
+}
+.ca-speech { background: #fffef8; border: 1px solid #e7dbc4 }
+.ca-film .ca-speech { background: #eff6e9; border-color: #dae7d0 }
+.ca-tip { color: #764206; background: #fff3d2 }
+.ca-success { background: #e3f5df; animation: ca-in .32s both }
+.ca-wrap :is(.ca-tip, .ca-success, .ca-speech) b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 1000;
+  margin-bottom: 4px;
+}
+.ca-wrap .ca-next { width: 100%; margin: 12px 0 2px; font-size: 16px }
+.ca-line { display: grid; gap: 4px; grid-template-columns: minmax(0,1fr) }
+.ca-line strong { font-size: 17px; line-height: 1.65; font-weight: 800 }
+.ca-line :is(span, i) { font-size: 15px }
+.ca-line i { font-size: 15px; color: #426358; font-weight: var(--k-reading) }
+.ca-speech .ca-line strong { font-size: clamp(19px,1.65vw,23px); color:#103d39; user-select:text }
+.ca-film .ca-speech { box-shadow: inset 3px 0 #70ad6d; }
+.ca-helpbox { display: grid; gap: 9px }
+.ca-related { display: grid; padding-inline: 12px; font-size: 15px; border-left: 3px solid #85bb8e }
+.ca-slip {
+  background: #fffef8;
+  border: 1px solid #ecd9b3;
+  box-shadow: 0 3px 0 #152b2910;
+}
+.ca-slip strong { font-size: 17px; font-weight: 950 }
+.ca-slip > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 6px 9px;
+  margin: 2px 0;
+  border-radius: 8px;
+}
+.ca-slip span:last-child { flex-shrink: 0; font-size: 12px; font-weight: 950 }
+.ca-highlight { background: #fff1bb }
+.ca-slip p { border-top: 2px dashed #d5c8a6; padding-top: 8px; margin-top: 5px; font-size: 14px; color: #704829 }
+.ca-wrap .ca-note { font-size: 14px; color: #6d4118 }
+.ca-wrap summary { padding: 10px 2px; color: var(--ca-leaf) }
+.ca-type { display: flex; gap: 8px; margin-bottom: 8px }
+.ca-type input { min-width: 0; flex: 1; cursor: text; font-size: 16px; padding: 7px; border: 2px solid var(--ca-edge); border-radius: 12px }
+.ca-filmstrip { display: flex; gap: 5px }
+.ca-filmstrip span { flex: 1; background: #dedfc9; border-radius: 5px; height: 6px }
+.ca-film .ca-art { position: sticky; top: 0 }
+.ca-dialogue { display: grid; gap: 10px }
+.ca-dialogue li { background: #f4eedc; padding: 12px; border-radius: 14px; margin-inline-end: 14px }
+.ca-dialogue li:nth-child(even) { margin: 0 0 0 14px; background: #e7f4e0 }
+.ca-dialogue b { font-size: 13px; color: var(--ca-leaf); font-weight: 950 }
+
+.ca-travel { transition: transform 1.15s cubic-bezier(.42,.04,.46,1) }
+.ca-cross { transition: transform 1.5s .4s cubic-bezier(.42,.04,.46,1) }
+.ca-actor { transition: transform .65s ease-out }
+.ca-prop { animation: ca-pop .7s .12s both; transform-origin: 20px 20px }
+.ca-burst { animation: ca-sparkle .8s .35s both }
+.ca-build, .ca-stamp { animation: ca-in .48s both }
+.ca-wave { animation: ca-float 4s ease-in-out infinite }
+.ca-echo { animation: ca-pulse 1.8s alternate infinite }
+@keyframes ca-in { from { transform: translateY(12px); opacity: 0 } }
+@keyframes ca-pop { 0% { transform: scale(.8); opacity: 0 } 70% { transform: scale(1.04) } }
+@keyframes ca-sparkle {
+  0% { opacity: 0; transform: scale(.3) rotate(-30deg) }
+  55% { opacity: 1 }
+  100% { opacity: 0; transform: scale(1.3) rotate(25deg) }
+}
+@keyframes ca-float { 50% { transform: translate(5px, -4px) } }
+@keyframes ca-pulse { from { opacity: .6 } to { transform: translateX(3px) } }
+@media (max-width: 745px) {
+  .ca-wrap {
+    max-width: 520px;
+    margin: 2px auto 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+  }
+  .ca-wrap :is(.ca-art, .ca-card) { width: 100%; gap: 10px }
+  .ca-card { border-radius: 20px; padding: 14px }
+  .ca-speech, .ca-slip, .ca-tip, .ca-success { padding: 10px 12px }
+  .ca-scene { width: min(100%, 44vh); margin: auto; border-radius: 16px }
+  .ca-wrap .ca-option { gap: 9px; font-size: 16px; padding: 8px 10px; min-height: 51px }
+  .ca-catch .ca-option { padding: 5px 10px }
+  .ca-option .ca-icon { height: 45px; width: 78px }
+  .ca-wrap button { padding: 8px 10px; font-size: 13px }
+  .ca-film .ca-art { position: static }
+  .ca-film .ca-tools { display: grid; grid-template-columns: 1fr 1fr }
+  .ca-tools { gap: 7px }
+  .ca-card h3 { font-size: 22px }
+  .ca-card h3 + p, .ca-line :is(i, span) { font-size: 14px }
+  .ca-speech .ca-line strong { font-size: 18px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ca-wrap *, .ca-wrap *::before, .ca-wrap *::after { animation: none !important; transition: none !important }
+}

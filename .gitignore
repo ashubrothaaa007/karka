@@ -1,4 +1,5 @@
 # Private project material
+/src/data/narration/*.wav
 /docs/PRD.md
 /docs/HACKATHON_SUBMISSION.md
 /docs/DUAL_LANGUAGE_CHANGES.md

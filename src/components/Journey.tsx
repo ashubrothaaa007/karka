@@ -1,3 +1,5 @@
+import { ActivityLink } from './ActivityLink'
+import { unitGames } from '../data/arcade'
 import { ToolButton } from './ToolButton'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
@@ -23,9 +25,10 @@ import {
   X,
 } from 'lucide-react'
 import { destinations } from '../data/destinations'
-import { missionsFor } from '../data/missions'
+import { cityRoute, inStory, routeMissions } from '../data/missions'
+import { storyMission } from '../../supabase/functions/tea/story'
 import { unitsFor } from '../data/vocabulary'
-import { level, streak, type Game } from '../services/game'
+import { cityStoryFocus, followCityStory, level, streak, type Game } from '../services/game'
 import {
   bestStreak,
   dailyGoals,
@@ -38,6 +41,7 @@ import {
   pathNodes,
   recentDays,
   recommended,
+  speakingReview,
   type JourneyProps,
   type PathNode,
 } from '../services/study'
@@ -99,7 +103,7 @@ function Daybook({
     quiz = dailyNode(g)
   const stops = pathNodes(g)[suggestion.index].filter((n) => n.kind !== 'review')
   const cleared = stops.filter((n) => n.done).length
-  const missions = missionsFor(g.course)
+  const missions = routeMissions(g)
   const route = missions[dailyMission(g)]
   const destination = destinations[g.course]
   return (
@@ -209,7 +213,7 @@ function Trail({
 }) {
   const index = nodes[0].index
   const units = unitsFor(game.course)
-  const mission = missionsFor(game.course)[index],
+  const mission = routeMissions(game)[index],
     Icon = symbols[index]
   const [locked, setLocked] = useState<PathNode>()
   const count = nodes.filter((n) => n.done && n.kind !== 'review').length
@@ -239,12 +243,13 @@ function Trail({
             Unit {index + 1} <i /> {mission.place}
           </div>
           <h2>{units[index].title}</h2>
-          <p>{mission.objective}</p>
+          <p>{inStory(game,index) && <b>Level {cityRoute.indexOf(index)+1} · {mission.title} — </b>}{mission.objective}</p>
         </div>
         <div className="kj-unit-count" aria-label={count + ' of 7 stops complete'}>
           {count === 7 ? <Check /> : count + '/7'}
         </div>
       </div>
+      <div className="ka-opportunities"><span>Optional</span>{unitGames[index].map(id=><ActivityLink key={id} id={id}/>)}</div>
       <div className="kj-trail" style={{ '--height': h } as CSSProperties}>
         <Landscape variant={index} course={game.course} />
         <span aria-hidden className="kj-leaf" />
@@ -341,10 +346,13 @@ function Trail({
 }
 
 export function Journey(props: JourneyProps) {
-  const { game: g, initialUnit, onClose, start } = props
+  const { game: g, initialUnit, onClose, start, review } = props
+  const revisit = speakingReview(g)
   const units = unitsFor(g.course)
+  const focus = cityStoryFocus(g)
+  const chapter = storyMission(g.course, focus.index)
   const [book, setBook] = useState(false)
-  const [unit, setUnit] = useState(initialUnit ?? recommended(g).index)
+  const [unit, setUnit] = useState(initialUnit ?? (g.adventure?.active ? g.target : recommended(g).index))
   const scroll = useRef<HTMLDivElement>(null)
   const target = useRef(unit)
   const paths = pathNodes(g),
@@ -415,11 +423,13 @@ export function Journey(props: JourneyProps) {
               {g.name}
               <span>’s journey</span>
             </h1>
+            {revisit && review && <button className="kj-revisit"
+              onClick={()=>review(revisit.mission,revisit.step)}>Rehearse with {revisit.npc}</button>}
           </div>
           <div className="kj-level">
             <Avatar shirt={g.shirt} avatar={g.avatar} />
             <div>
-              <b>Level {level(g)}</b> <small>{g.xp % 250} / 250 XP</small>
+              <b>Lv. {level(g)}</b> <small>{g.xp % 250} / 250 XP</small>
               <div className="kj-meter">
                 <i style={{ width: (g.xp % 250) / 2.5 + '%' }} />
               </div>
@@ -438,6 +448,16 @@ export function Journey(props: JourneyProps) {
             <X />
           </button>
         </header>
+        <div className="kj-city">
+          <div>
+            <small>{focus.finished ? 'City Story complete' : 'City Story — Level ' + (cityRoute.indexOf(focus.index)+1) + ' of 6'}</small>
+            <strong>{chapter.title} · {chapter.npc}</strong>
+          </div>
+          <button className="kj-go" onClick={() => {
+            props.update(followCityStory)
+            onClose()
+          }}>{!g.adventure ? 'Start City Story' : focus.finished ? 'Revisit City Story' : 'Continue City Story'} <ArrowRight /></button>
+        </div>
         <div
           className="kj-scroll"
           ref={scroll}

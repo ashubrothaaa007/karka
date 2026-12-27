@@ -72,3 +72,8 @@ export const languages = {
   },
 } as const
 export type Course = keyof typeof languages
+
+// Keep the Unicode Script property and the installed font name separate from the name used in prose.
+export function scriptName(course: Course) {
+  return course === 'od' ? languages.od.name : languages[course].script
+}

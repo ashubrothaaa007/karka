@@ -1,0 +1,235 @@
+.kt-call {
+  display: grid;
+  grid-template-columns: minmax(270px, .9fr) minmax(420px, 1.1fr);
+  align-items: start;
+  gap: clamp(16px,3vw,38px);
+  padding: clamp(3px,3vh,32px) 0;
+  font-weight: var(--k-reading);
+  line-height: 1.45;
+  color: #11393a;
+  overflow-wrap: anywhere;
+}
+.kt-call > * { min-width: 0 }
+.kt-scene {
+  position: sticky;
+  top: 6px;
+  background: #103c40;
+  border-radius: 28px;
+  padding: 9px;
+  color: white;
+  box-shadow: var(--k-soft-shadow);
+}
+.kt-video {
+  display: grid;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  place-items: center;
+  min-height: clamp(240px,49vh,430px);
+  padding: 28px 0 40px;
+  background: linear-gradient(#a1e8eb,#ffefab 72%,#81c27b);
+  border-radius: 21px;
+}
+.kt-video .kd-postcard {
+  position: absolute;
+  z-index: -2;
+  width: 100%;
+  height: auto;
+  bottom: 0;
+  inset-inline: 0;
+  opacity: .85;
+  mask-image: linear-gradient(transparent,black 45%);
+}
+.kt-video::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: min(83%,350px);
+  aspect-ratio: 1;
+  background: #fff8d7b5;
+  border: 2px solid #fff9e9c9;
+  border-radius: 50%;
+  box-shadow: 0 0 0 12px #fffaf236;
+}
+.kt-video .kili { width: min(76%,284px); height: auto; filter: drop-shadow(0 8px 8px #53421629) }
+.kt-video .kili-head { transform-origin: 54px 62px; animation: kt-nod 4.7s ease-in-out infinite }
+.kt-wave .kili-speaking .kili-mouth { animation: none; transform: scaleY(var(--mouth,1)) }
+@keyframes kt-nod { 30% {transform:rotate(-3deg)} 72% {transform:rotate(3deg)} }
+.kt-call button,.kt-row,.kt-caption,.kt-link,.kt-progress,.kt-progress div,.kt-status,.kt-top,.kt-consent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.kt-call button {
+  flex-wrap: nowrap;
+  justify-content: center;
+  border: 1px solid #d2dfcd;
+  background: #fff;
+  padding: 8px 12px;
+  min-height: 42px;
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: var(--k-bold);
+}
+.kt-call button svg,.kt-status svg { flex-shrink: 0 }
+.kt-call button:hover:not(:disabled),.kt-call button[aria-pressed=true] { background: #edffda; border-color: #5da262 }
+.kt-call button:focus-visible,.kt-call summary:focus-visible,.kt-editor textarea:focus-visible { outline: 3px solid #d88019; outline-offset: 2px }
+.kt-status {
+  position: absolute;
+  background: #0f393dec;
+  color: white;
+  border-radius: 30px;
+  font-size: 14px;
+  padding: 7px 15px;
+  bottom: 12px;
+  font-weight: 900;
+}
+.kt-status[data-speaking=true] { color: var(--mint) }
+.kt-caption,.kt-top { justify-content: space-between; flex-wrap: wrap }
+.kt-caption { margin: 12px 11px 6px; font-size: 16px }
+.kt-caption strong { font-weight: var(--k-title) }
+.kt-caption strong span { color: #cfe4df; font-weight: 700 }
+.kt-link { color: #ecf6f2; font-size: 13px }
+.kt-link::before { content:''; border-radius: 50%; width: 8px; height: 8px; background: #ffca58 }
+.kt-link[data-online=true]::before { background: #a8ed82 }
+.kt-progress { margin: 12px; padding-top: 12px; border-top: 1px solid #ffffff30; justify-content: space-between; font-size: 14px }
+.kt-progress div span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #315a55;
+  transition: background .22s ease;
+}
+.kt-progress .kt-checked { background: var(--mint); color: var(--ink) }
+.kt-call h3 { font-size: clamp(24px,2.4vw,32px); font-weight: var(--k-title); letter-spacing: -.016em; line-height: 1.25; outline: none }
+.kt-call h3 + p { margin-top: 6px }
+.kt-modes { display: grid; gap: 12px; grid-template-columns: repeat(2,minmax(0,1fr)); margin: 20px 0 16px }
+.kt-call .kt-modes button {
+  justify-content: flex-start;
+  text-align: left;
+  padding: 15px 12px;
+  border: 1px solid #dce4d2;
+  box-shadow: 0 3px 0 #e4e3ce, 0 4px 10px #16372e09;
+  font-size: 15px;
+  line-height: 1.28;
+  gap: 11px;
+  border-radius: 18px;
+}
+.kt-modes button svg { background: #edf8d7; color: #25734e; padding: 8px; width: 38px; height: 38px; border-radius: 13px }
+.kt-modes button:nth-child(4n+2) svg,.kt-modes button:nth-child(4n+3) svg { background: #ffe9bc; color: #a74a1b }
+.kt-call small { display: block; font-size: 13px; font-weight: var(--k-reading); color: #486456; margin-top: 3px }
+.kt-consent,.kt-local { border-radius: 15px; padding: 13px; background: #f3ecd9; font-size: 14px }
+.kt-consent { align-items: start; cursor: pointer }
+.kt-consent input { width: 21px; height: 21px; accent-color: #217552; flex-shrink: 0 }
+.kt-chat,.kt-summary { display: grid; gap: 13px; grid-template-columns: minmax(0,1fr) }
+.kt-chat h3 { font-size: clamp(21px,2vw,26px) }
+.kt-top .kt-hang { color: #a33526; background: #fff0e8; border-color: #f0d3c4; font-size: 13px }
+.kt-row { flex-wrap: wrap }
+.kt-you,.kt-speech,.kt-note,.kt-summary details,.kt-example div { border-radius: 17px; padding: 14px 17px }
+.kt-you { justify-self: end; background: #e0f6cb; border-bottom-right-radius: 4px; font-size: 15px }
+.kt-speech,.kt-summary details { background: white; border: 1px solid #d8decf; box-shadow: 0 3px 0 #e4e5d5,var(--k-soft-shadow) }
+.kt-speech { border-top-left-radius: 4px; font-size: 15px }
+.kt-speech strong { display: block; font-size: clamp(21px,2.1vw,27px); line-height: 1.62; font-weight: 730; user-select: text }
+.kt-speech p { margin-top: 5px; color: #48665c; font-weight: var(--k-reading); }
+.kt-speech strong + p:not(.kt-english) { font-style: italic; }
+.kt-speech .kt-english { color: #185d44; font-weight: 750 }
+.kt-speech .kt-row { margin-top: 12px }
+.kt-note,.kt-example div { background: #ffedc8; font-size: 14px }
+.kt-example > button,.kt-chat .kt-offline { background: none; border: none; font-size: 14px; padding: 0 4px; min-height: 31px; color: #286347 }
+.kt-example div button { margin-top: 8px }
+.kt-chat .kt-offline { justify-self: start; text-decoration: underline }
+.kt-editor { font-size: 14px; font-weight: var(--k-bold) }
+.kt-editor textarea {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  padding: 12px 14px;
+  background: #fff;
+  resize: vertical;
+  border: 1.5px solid #a7bcaf;
+  border-radius: 15px;
+  font-size: 17px;
+  line-height: 1.6;
+  font-weight: 700;
+}
+.kt-controls { justify-content: space-between }
+.kt-controls button,.kt-summary .kt-row button { min-height: 46px; padding-inline: 16px; font-size: 15px }
+.kt-call .kt-mic {
+  min-width: 130px;
+  background: var(--k-action);
+  color: white;
+  border-color: var(--k-action-shadow);
+  box-shadow: 0 3px var(--k-action-shadow), inset 0 1px #ffffff26;
+}
+.kt-controls button:has(.lucide-square) { color: #812c1f; background: #ffddd4; border-color: #de9781; }
+.kt-controls button:has(.lucide-square):enabled:hover { background: #ffcfbf; border-color: #de9781; }
+.kt-call .kt-mic:hover:not(:disabled) { background: #226052 }
+.kt-controls meter { width: 84px }
+.kt-call .kt-primary { background: #ace980; border-color: #9bd772; box-shadow: 0 3px 0 #79ab5e }
+.kt-warning { color: #9a301a; font-size: 14px }
+.kt-summary summary { font-size: 17px; font-weight: 950; cursor: pointer }
+.kt-summary details { font-size: 14px; user-select: text }
+.kt-summary article { border-top: 1px solid #d5e4d7; margin-top: 13px; padding-top: 13px }
+.kt-summary article strong { color: #206344; display: block; font-size: 17px }
+.kt-summary article small { margin-top: 10px }
+@media (max-width: 800px) {
+  .kt-call { grid-template-columns: minmax(0,1fr); max-width: 580px; margin-inline: auto; gap: 14px; padding: 0 }
+  .kt-scene { position: static; border-radius: 19px; padding: 5px }
+  .kt-video { min-height: 0; padding: 8px 0 12px; border-radius: 15px }
+  .kt-video .kili { width: clamp(95px,17vh,170px) }
+  .kt-video::before { width: clamp(100px,18vh,180px) }
+  .kt-status { bottom: 6px; left: 6px; font-size: 12px; padding: 4px 8px }
+  .kt-caption,.kt-progress { margin: 6px 8px; font-size: 13px }
+  .kt-progress { padding-top: 5px }
+  .kt-link { font-size: 12px }
+  .kt-chat,.kt-summary { gap: 10px }
+  .kt-chat h3 { font-size: 19px }
+  .kt-chat .kt-hang { min-height: 36px; padding: 5px 8px }
+  .kt-modes { gap: 8px; margin: 12px 0 }
+  .kt-call .kt-modes button { min-width: 0; gap: 7px; font-size: 14px; padding: 10px 8px; border-radius: 13px }
+  .kt-modes button svg { width: 30px; height: 30px; padding: 6px; border-radius: 9px }
+  .kt-modes small { font-size: 11px }
+  .kt-speech,.kt-you,.kt-note { padding: 10px 12px }
+  .kt-call .kt-row button { font-size: 13px; gap: 5px; padding-inline: 9px }
+  .kt-call .kt-row { gap: 5px }
+  .kt-editor textarea { padding: 8px 10px }
+}
+@media (max-width: 355px) {
+  .kt-modes button svg { display: none }
+  .kt-call .kt-row button { padding-inline: 6px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kt-video .kili * { animation: none !important }
+  .kt-call * { transition: none !important }
+}
+.kt-consent,.kt-permission { background:#edf9df; border:1px solid #badca1; color:#134532; margin-block:10px 0 }
+.kt-consent small { display:block; font-size:12.5px; line-height:1.35; margin-top:3px; font-weight:700 }
+.kt-consent:has(input:checked) { background:#d3f6c1; border-color:#76b265 }
+.kt-chat .kt-consent { margin:0; padding:9px 11px }
+.kt-permission { padding:12px; border-radius:16px; font-size:14px }
+.kt-permission p { margin-block:4px 10px }
+.kt-speech .kt-english + button { margin-top:8px; font-size:13px; min-height:35px }
+.kt-controls { gap:6px }
+.kt-call button:disabled { opacity:.64 }
+@media(max-width:480px) {
+  .kt-chat .kt-consent small { font-size:12px }
+  .kt-chat .kt-consent { padding:7px 9px }
+  .kt-video .kili { width:min(14vh,125px) }
+  .kt-call .kt-controls button { padding-inline:8px; flex:1 1 auto }
+  .kt-controls meter { width:55px }
+}
+@media (max-width:480px) {
+  .kt-chat { gap:8px }
+  .kt-chat .kt-speech .kt-row { margin-top:8px }
+  .kt-chat .kt-permission { scroll-margin-block:12px }
+  .kt-chat .kt-controls { padding-bottom:5px }
+}
+.kt-feedback { border:1px solid #cce0c1; padding:9px 12px; border-radius:14px; background:#f4faee; font-size:14px }
+.kt-feedback summary { cursor:pointer; font-weight:950; color:#1c5a4c }
+.kt-feedback strong { display:block; font-size:17px; margin-block:7px 2px }
+.kt-feedback p+p { margin-top:6px }
+.kt-allowance { display:flex; align-items:center; flex-wrap:wrap; gap:6px; color:#285849; font-size:13px; font-weight:800 }
+.kt-picker .kt-allowance { margin-top:10px }
+.kt-allowance button { min-height:34px; padding:4px 10px; font-size:13px }

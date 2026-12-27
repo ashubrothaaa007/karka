@@ -1,11 +1,12 @@
 // Play against the production build. Route speech requests locally, even if the
 // developer has a live server running. No real recordings or billable calls.
+import { microphoneArgs } from './test-microphone.mjs'
 import { chromium } from 'playwright'
 import { preview } from 'vite'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 
-const args = ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']
+const args = await microphoneArgs()
 const browser = await chromium.launch({ channel: 'chrome', args }).catch(() => chromium.launch({ args }))
 let server
 try {
@@ -74,7 +75,8 @@ try {
     const feedback = dialog.locator('.kc-feedback')
     const report = dialog.locator('.kc-report')
     await page.goto(origin)
-    await page.locator('.k-world canvas[data-engine]').waitFor()
+    await page.getByLabel('Display name').waitFor()
+    assert.equal(await page.locator('.k-world canvas').count(), 0, 'No default district before selection')
     await snap('welcome')
     await click('Let’s explore')
     await page.getByRole('alert').waitFor()
@@ -86,9 +88,14 @@ try {
     await click('10')
     await snap('profile')
     await click('Start exploring')
+    await page.locator('.k-world canvas[data-engine]').waitFor()
     await page.locator('#k-map').waitFor()
     await button('Offline practice').waitFor()
     assert.ok(healthChecks > 0)
+    if (!(await button('Missions').isVisible())) await click('Open menu')
+    await click('Missions')
+    await click('Original route')
+    await button('Current mission').waitFor()
     const profile = await state()
     assert.deepEqual([profile.name, profile.avatar, profile.dailyGoal, profile.live], ['Maya', 2, 10, false])
     await snap('city')
@@ -165,6 +172,7 @@ try {
       await open()
       for (let i = start; i < 4; i++) {
         await click('Use example')
+        await click('Send reply')
         await click(i === 3 ? 'Finish mission' : 'Continue conversation')
       }
       await report.waitFor()
@@ -240,7 +248,8 @@ try {
       await click(label)
       await button('Stop').waitFor()
       await page.getByLabel('Microphone waveform').waitFor()
-      await page.waitForTimeout(900)
+      // Exercise a full two-second browser capture on desktop and touch.
+      await page.waitForTimeout(2000)
       await click('Stop')
     }
     const unchanged = async (failure) => {

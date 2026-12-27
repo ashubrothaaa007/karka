@@ -1,0 +1,3 @@
+.kv-reconnect { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-block:8px; font-size:14px; line-height:1.4 }
+.kv-reconnect button { display:inline-flex; align-items:center; justify-content:center; gap:6px; color:#11393a; background:#e6f6da; font-weight:900; min-height:42px; padding:6px 11px; border:1px solid #b1d19f; border-radius:13px; cursor:pointer }
+.kv-reconnect button:disabled {opacity:.65; cursor:progress}

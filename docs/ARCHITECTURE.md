@@ -2,6 +2,8 @@
 
 KARKA combines a walkable city and a learning path. Both use the same people, places and conversation goals. In Mumbai a learner can practise asking for a cutting chai, walk up to Ganesh and use the sentence. Completing the conversation in town also completes that stop on the path.
 
+**Release boundary** · The diagram shows the guest application and its optional integrations. [Source controls](../supabase/functions/tea/release.ts) disable paid lessons, live calling and paid authoring for this release. Guest practice, local progress and course activities run independently.
+
 ```mermaid
 flowchart TD
   Choice[Destination picker] --> Course[Active course]
@@ -11,17 +13,36 @@ flowchart TD
   Lessons --> Dialogue
   Dialogue --> Local[Authored replies and offline matching]
   Dialogue --> Gateway[Same-origin /api/tea]
+  Dialogue <-->|Keep the draft and turn| Help[Contextual translation, papers and examples]
+  Help --> Gateway
   Tools[Instant Translate and Scan & Learn] --> Gateway
-  Gateway --> Edge[Private Supabase Edge Function]
+  Gateway -. Approved online release .-> Edge[Private Supabase Edge Function]
+  Edge -. Reserve before provider dispatch .-> Budget["Shared credit ledger · 1,000 credits"]
   Edge --> Voice[Saaras and Bulbul]
   Edge --> Tutor[Sarvam 105B]
   Edge --> Reading[Mayura and Document AI]
+  Edge -. Public course identifiers .-> Optional[Prism and Token Factory]
+  Optional -. Authored hints and phrases .-> Help
+  Edge -. Separate opt-in recording .-> Dictate[Dictate]
+  Dictate -. Editable text via gateway .-> Diary[Local diary outside game saves]
   Edge --> Checked[Validated results]
   Checked --> Study[Practice and feedback]
   Local --> Study
   Study --> Save[Per-course progress and shared profile]
   Save --> Browser[Browser storage]
   Browser -. Optional manual sync .-> Cloud[Account snapshot protected by RLS]
+  Course --> Talk["Talk with Kili · eight modes"] -->|Offline| Cues["Local dialogue"]
+  Talk -->|Explicit sharing| Gateway
+  Talk -. Sign-in and separate consent .-> Issue["/api/voice-agent · gated pilot"]
+  Gateway -->|Verified Kili user| Quota["Shared account RPC · 3 sessions per IST day"]
+  Issue --> Quota
+  Issue -. Reserve before signing .-> Budget
+  Issue -. Signed join URL .-> SDK["Browser SDK · ungraded"]
+  SDK -. Direct WSS if enabled .-> Agent["Existing Voice Agent"]
+  Text["Chennai welcome · bilingual text"] --> Course
+  Studio["Content Studio · private authoring"] -. Private review only .-> Media["Narration held for rights clearance"]
+  Repo["Hosted GitHub snapshot"] -. Authenticated review .-> Cowork["Indus Cowork"]
+  Cowork -. Local triage and tests .-> Lessons
 ```
 
 ## How a destination loads
@@ -51,6 +72,22 @@ Each destination has eight units. The first six follow a story, and two optional
 
 The [pack tests](../tests/packs.test.ts) check scripts, examples, alternatives and practice sentences. They also simulate the first unit in all ten destinations. Regional speakers should still review the new material for natural phrasing, register, local usage and pronunciation. Script checks alone cannot distinguish Marathi from Hindi because both use Devanagari.
 
+## Connected route
+
+The [route selector](../src/data/missions.ts) keeps the original marker, NPC and unit IDs. In the city story the six stops follow IDs 1, 4, 0, 3, 2 and 5. Optional conversations 6 and 7 stay open. [Shared scenario code](../supabase/functions/tea/story.ts) overlays [authored regional dialogue and papers](../supabase/functions/tea/storyData.ts) on registered packs. The server chooses the same scene from validated course, route, mission and step values. Only public dialogue enters the new classification and retrieval services.
+
+The active route continues to use `steps`, `completed` and `target`. The optional per-course `adventure` object holds an active flag, the other route’s six checkpoints and an authored order after the second conversation succeeds. The inactive course snapshot retains this object too. A new guest starts on City Story. Existing profiles keep their selected route, including original saves with no adventure object and legacy tea checkpoints. The objective card, Missions and Learning Path can all focus the next unfinished story conversation. When a learner chooses Walk with Kili, movement follows the map path through the normal collision and proximity checks. Manual control cancels the walk. The player must still start and finish each conversation. The wallet is shared. Reward checks look at both routes, while unlock checks only use the active itinerary. History entries carry a route marker, preventing one scenario’s earlier lines from becoming the tutor context for another.
+
+The conversation stays mounted under contextual help. Only a submitted response can create a conversation attempt. The game checks the latest successful turn before advancing and checks the final step again before payment. Rehearsals, document questions, diary notes and language assistance cannot finish a mission. The [revision selector](../src/services/study.ts) uses the most recent attempt per turn locally. A clean attempt retires its suggestion. See [privacy and request boundaries](PROVIDERS.md).
+
+## Optional practice
+
+[Activity links](../src/components/ActivityLink.tsx) open a native modal above a preserved lesson, chapter or companion view. [Play](../src/components/Play.tsx) loads only the requested activity family. Entering practice cancels previous audio and freezes world controls. Closing releases recording and playback, restores keyboard focus and leaves the prior checkpoint intact. The modal has no operation that advances a lesson or NPC turn.
+
+The [activity registry](../src/data/arcade.ts) has distinct arrays for chapter and curriculum order. [Rewards](../src/services/arcade.ts) store one sticker or perfect star per activity in the active or parked course. The global wallet records one daily award date. Replays can upgrade a sticker, never duplicate coin earnings. A fresh profile or an existing save with no stickers starts with none. The cinema unlock is derived from the active or parked City Story completion, including legacy six-chapter saves. The same browser-local trust model as the original game applies. A modified local save or intentionally restored old backup is outside these guarantees.
+
+[Talk with Kili](KILI.md) shares audio focus and the same-origin gateway. Recent turns are scoped to the open chat, independent of assessed NPC history. [Cinema](arcade/CINEMA_REVIEW.md) uses course dialogue and original SVG scenes. No streaming voice credentials, dubbing media or external workspace access are required for local practice.
+
 ## Walking through town
 
 [City](../src/world/City.tsx) runs the React Three Fiber frame loop. The [town loader](../src/world/town.ts) imports just the selected district. [Kochi](../src/world/landmarks.ts), [Chennai](../src/world/chennai.ts) and the eight [regional modules](../src/world/regions) provide the local buildings, signs and landmarks. The [district toolkit](../src/world/regions/district.ts) shares construction routines and uses regional materials and decoration. A scene change disposes of generated textures, geometries and materials. The engine and selected scene remain separate loading costs.
@@ -67,7 +104,11 @@ Mutable poses keep frame-by-frame movement separate from React menus. The render
 
 ## Service boundaries
 
-The [local runner](../scripts/voice-dev.mjs) and [production gateway](../api/tea.ts) serve the same browser route. Only the [private handler](../supabase/functions/tea/server.ts) sends the Sarvam credential. A health probe checks configuration. Each operation can still fail independently because of provider access, credits, a timeout or an invalid result.
+The lesson and live channels share [Kili admission](../api/_lib/kiliQuota.ts) for verified accounts. A turn session is reused across its exchanges. A live attempt reserves its own slot before signing. Guest storage cannot enforce a cross-device user limit. The normal browser call timer is 120 seconds. The isolated Tamil pilot stops at 40 seconds. The two-minute setting on committed v3 cannot guarantee a 45-second pilot ceiling. The approved browser hostname, provider-side limit and single-use runtime connection still need verification. Neither the SDK nor the authoring tools can submit an assessment. See [pilot controls](VOICE_AGENTS.md).
+
+The [welcome registry](../src/data/narration/welcomes.ts) supplies bilingual text in the public build. The private playback path acquires the audio channel on request and releases it on navigation or capture. Caption cues follow media time. Both recordings are withheld pending rights clearance. Cinema runs separately. Studio jobs and hosted Cowork review happen outside the learner session. See the [integration inventory](INTEGRATIONS.md).
+
+Before any paid dispatch the [server gate](../supabase/functions/tea/credits.ts) must reserve a conservative bound in the [shared ledger](SARVAM_BUDGET.md). Rejected, missing or ambiguous admissions block spending. The [local runner](../scripts/voice-dev.mjs) and [production gateway](../api/tea.ts) use the same lesson route. The [private handler](../supabase/functions/tea/server.ts) sends the lesson credential. The [live issuer](../api/voice-agent.ts) has a separate server-only credential. Health probes cannot establish provider access or call quality.
 
 For speech, the player reviews a Saaras transcript before sending it to the tutor. Typed or edited replies count as text practice. Sarvam 105B evaluates the current objective against the scene and recent dialogue. Bulbul reads the validated response. A playback retry can reuse the assessment. A service failure leaves the objective open. Only the game can award a mission or chest.
 

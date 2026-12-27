@@ -91,26 +91,22 @@ export function ride(a: Maker, black: boolean) {
     a.box('#e33b24', [s * .55, .714, -1.161], [.211, .158, .06])
     a.tube('#fffbd6', [s * .515, .664, 1.17], .14, .084, 1, 10, [pi / 2, 0, 0])
   }
-  a.box(paint, [0, .619, 0], [1.475, .532, 2.302])
+  a.bevel(paint, [0, .619, 0], [1.475, .532, 2.302])
   a.box(paint, [0, .87, .743], [1.403, .139, .736], [.14, 0, 0])
   a.box(glass, [0, 1.115, -.07], [1.304, .522, 1.266])
   for (const s of sides) {
     a.box('#80b9d0', [0, 1.108, -.056 + s * .684], [1.228, .52, .114], [-.345 * s, 0, 0])
   }
-  a.box('#ffbc13', [0, 1.43, -.06], [1.337, .152, 1.371])
+  a.bevel('#ffbc13', [0, 1.43, -.06], [1.337, .152, 1.371])
   a.box('#ffda5c', [0, 1.533, -.06], [1.24, .086, 1.26])
   a.box(ivory, [0, 1.656, .13], [.45, .181, .211])
   a.box(dark, [0, .704, 1.168], [.586, .222, .061])
   for (let i = -2; i <= 2; i++) a.box(ivory, [i * .112, .7, 1.211], [.034, .211, .026])
 }
 
-// Draw distant profile and water glitter without textures or additional draws.
+// The water plane meets the district's distant skyline here.
 export function waterfront(a: Maker, sea: boolean) {
   a.box(sea ? '#239eb8' : '#259e9e', [78, -.14, 0], [88, .26, 164])
-  for (let i = -45; i <= 45; i++) {
-    a.box(i % 2 ? '#86ded6' : '#6cc9c9', [50 + Math.sin(i * 3.79) * 14, .008, i * .85],
-      [.13, .011, 1.2 + Math.cos(i * 1.8) * .87])
-  }
   for (let i = -10; i <= 10; i++) {
     const h = (sea ? 15 : 6) + Math.sin(i * 1.358) * (sea ? 10 : 3)
     const x = 66 + 4 * Math.cos(i * 2.15), z = i * 5.5
@@ -139,6 +135,7 @@ export function park(a: Maker, path: string) {
 
 export function ferry(a: Maker, x: number, z: number, color: string) {
   a.group([x, 0, z], -.24, () => {
+    a.hull(2.68, 7.61)
     a.box('#472b2d', [0, .382, 0], [2.68, .94, 7.15])
     a.box(ivory, [0, .926, 0], [2.79, .27, 7.4])
     a.box(color, [0, 1.51, -.26], [2.378, 1.21, 5.28])

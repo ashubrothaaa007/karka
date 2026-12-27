@@ -16,7 +16,7 @@ function kite(a: Maker, color: string, scale: number, angle: number) {
 export default district({
   course: 'gu',
   native: ['ચાની કીટલી', 'રિક્ષા સ્ટેન્ડ', 'માણેક ચોક', 'બસ સ્ટોપ', 'કાલુપુર સ્ટેશન', 'ગુજરાતી થાળી', 'સાબરમતી રિવરફ્રન્ટ', 'પતંગની દુકાન'],
-  shops: [['FAFDA & JALEBI', 'ફાફડા જલેબી'], ['SPICES', 'મસાલા'], ['COTTON CLOTH', 'સુતરાઉ કાપડ'], ['MEDICINES', 'દવાખાનું'], ['HANDICRAFTS', 'હસ્તકલા']],
+  shops: [['FAFDA & JALEBI', 'ફાફડા જલેબી'], ['SPICES', 'મસાલા'], ['COTTON CLOTH', 'સુતરાઉ કાપડ'], ['MEDICINES', 'દવાની દુકાન'], ['HANDICRAFTS', 'હસ્તકલા']],
   drink: 'ચા', food: ['THALI', 'થાળી'],
   sky: ['#639bdf', '#ffd5ac'], walls: ['#fdb567', '#ff9771', '#82c4bc', '#facc7c', '#ffae97'],
   trim: '#833524', canopy: '#cf3063', blossom: '#ffcf47',

@@ -1,10 +1,16 @@
 import { destinations, type Course } from '../data/destinations'
 import { unitsFor, vocabularyFor } from '../data/vocabulary'
-import { missionsFor } from '../data/missions'
+import { inStory, missionsFor, routeFor, routeMissions } from '../data/missions'
 import { hasUtterance } from '../../supabase/functions/tea/contract'
 import { activity, dateKey, logDay, storyCount, unlocked, type Game, type Update, type Word } from './game'
 
-export type StudyProps = { game: Game; update: Update; track: (mission: number) => void; onClose: () => void }
+export type StudyProps = {
+  game: Game
+  update: Update
+  track: (mission: number) => void
+  onClose: () => void
+  review?: (mission: number, step: number) => void
+}
 export type Kind = 'words' | 'listen' | 'build' | 'speak' | 'npc' | 'challenge' | 'chest' | 'review'
 export type PathNode = {
   course: Course
@@ -29,9 +35,9 @@ export const lessonCoins = 20
 export const dailyXp = 30
 export const dailyCoins = 5
 
-export function buildPhrases(index: number, course: Course = 'ml') {
+export function buildPhrases(index: number, course: Course = 'ml', adventure?: Game['adventure']) {
   const { phrase } = unitsFor(course)[index]
-  const turns = missionsFor(course)[index].turns
+  const turns = routeMissions({course,adventure})[index].turns
   const others = turns.map((_, i) => i).filter((i) => i !== phrase && turns[i].reply.ml.includes(' '))
   return [phrase, ...others.slice(0, 1)]
 }
@@ -64,12 +70,16 @@ export function bestStreak(game: Game) {
 export function achievements(game: Game) {
   const missions = missionsFor(game.course)
   const records = [game, ...Object.values(game.parked)]
-  const cleared = [game.course, ...Object.keys(game.parked) as Course[]].find(id =>
-    (id === game.course ? game : game.parked[id]!).completed.filter(i => i < storyCount).length === storyCount)
+  const cleared = [game.course, ...Object.keys(game.parked) as Course[]].find(id => {
+    const saved = id === game.course ? game : game.parked[id]!
+    return saved.completed.filter(i => i < storyCount).length === storyCount ||
+      saved.adventure?.paused.completed.length === storyCount
+  })
+  const firstMission = records.some(r => r.completed.length > 0 || !!r.adventure?.paused.completed.length)
   const history = records.flatMap(r => r.history)
   return [
-    { label: 'First exchange', earned: history.some(h => h.passed) || records.some(r => r.completed.length > 0) },
-    { label: 'First mission', earned: records.some(r => r.completed.length > 0) },
+    { label: 'First exchange', earned: history.some(h => h.passed) || firstMission },
+    { label: 'First mission', earned: firstMission },
     { label: 'Week streak', earned: bestStreak(game) >= 7 },
     {
       label: '10 voice replies',
@@ -91,7 +101,8 @@ function checkpoint(index: number, kind: Kind) {
 
 export function pathNodes(game: Game) {
   const { course } = game
-  const missions = missionsFor(course)
+  const missions = routeMissions(game)
+  const route = routeFor(game)
   const units = unitsFor(course)
   const due = dueWords(game)
   let picked = false
@@ -103,7 +114,7 @@ export function pathNodes(game: Game) {
     const rewarded = game.lessons.includes(id)
     const locationLock = unlocked(game, index)
       ? ''
-      : 'Complete “' + missions[index - 1].title + '” to unlock this stop.'
+      : 'Complete “' + missions[route[route.indexOf(index) - 1]].title + '” to unlock this stop.'
     const add = (kind: Kind, title: string, description: string, total: number, prerequisite?: PathNode) => {
       // Legacy lessons already covered words, listening, sentence building and speaking.
       const saved = game.path[checkpoint(index, kind)]
@@ -144,7 +155,9 @@ export function pathNodes(game: Game) {
     const cards = add(
       'words',
       'Learn five words',
-      'Explore useful words and hear them in context.',
+      inStory(game, index)
+        ? 'City vocabulary · ' + units[index].title + '. These examples come from the original lesson.'
+        : 'Explore useful words and hear them in context.',
       words.length,
     )
     const listen = add(
@@ -158,7 +171,7 @@ export function pathNodes(game: Game) {
       'build',
       'Build sentences',
       'Put the words in order for a real conversation.',
-      buildPhrases(index, course).length,
+      buildPhrases(index, course, game.adventure).length,
       listen,
     )
     const speak = add('speak', 'Practise speaking', mission.turns[units[index].phrase].goal + '.', 1, build)
@@ -170,7 +183,8 @@ export function pathNodes(game: Game) {
       mission.turns.length,
       !speak.done ? speak : npc,
     )
-    add('chest', 'Collect reward', '+' + lessonXp + ' XP and ' + lessonCoins + ' coins', 1, challenge)
+    add('chest', 'Collect reward', '+' + lessonXp + ' XP and ' + lessonCoins + ' coins', 1,
+      [cards, listen, build, speak, npc, challenge].find(node => !node.done))
     if (review)
       add('review', 'Review weak words', 'Revisit ' + review + (review === 1 ? ' word.' : ' words.'), review)
     return result
@@ -193,14 +207,15 @@ export function dailyMission(game: Game) {
   const units = unitsFor(game.course)
   const open = units.filter((u) => unlocked(game, u.mission))
   const saved = game.path['daily.' + dateKey()]
-  if (saved !== undefined && units[saved]) return saved
+  if (saved !== undefined && units[saved] && unlocked(game, saved)) return saved
   return open[Math.floor(Date.parse(dateKey()) / 86400000) % open.length].mission
 }
 
 export function dailyNode(game: Game): PathNode {
   const index = dailyMission(game)
-  const total = missionsFor(game.course)[index].turns.length
-  const step = Math.min(game.path['quiz.' + dateKey()] ?? 0, total)
+  const total = routeMissions(game)[index].turns.length
+  const prior = game.path['daily.' + dateKey()]
+  const step = prior !== undefined && prior !== index ? 0 : Math.min(game.path['quiz.' + dateKey()] ?? 0, total)
   return {
     course: game.course,
     index,
@@ -300,6 +315,24 @@ export function dueWords(game: Game, now = Date.now()) {
   return vocabularyFor(game.course)
     .filter((w) => status(game.words[w.id], now) === 'Review')
     .sort((a, b) => nextReview(game.words[a.id]) - nextReview(game.words[b.id]))
+}
+
+// Reuse the existing history locally. A subsequent clean attempt retires the
+// suggestion, even if it was made in rehearsal. Never infer a miss from silence.
+export function speakingReview(game: Game) {
+  const scenes = routeMissions(game)
+  const seen = new Set<string>()
+  for (const entry of game.history.slice().reverse()) {
+    const { step, mission } = entry
+    if (step === undefined || !!entry.story !== inStory(game, mission) ||
+        !hasUtterance(entry.reply) || !unlocked(game, mission)) continue
+    const key = mission + '/' + step
+    if (seen.has(key)) continue
+    seen.add(key)
+    const turn = scenes[mission].turns[step]
+    if (turn && (!entry.passed || entry.assessment?.parts.some(part => part.issue !== 'none')))
+      return { mission, step, goal: turn.goal, npc: scenes[mission].npc }
+  }
 }
 
 export function recentDays(activity: Game['activity'], today = new Date()) {

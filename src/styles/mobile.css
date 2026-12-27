@@ -37,6 +37,9 @@
     overflow: auto;
     width: 210px;
     z-index: 8;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #51857d transparent;
   }
   .k-rail button.k-mobile-item {
     display: flex;
@@ -84,6 +87,7 @@
   .k-signals button {
     font-size: 11px;
     padding: 7px 9px;
+    min-height: 36px;
   }
   .k-stats {
     padding: 5px 10px 5px 6px;
@@ -233,9 +237,10 @@
     font-size: 16px;
   }
   .k-northwest .k-brand small {
-    letter-spacing: 0.065em;
-    font-size: 8px;
-    max-width: 84px;
+    letter-spacing: normal;
+    text-transform: none;
+    font-size: 9px;
+    max-width: 106px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -294,7 +299,8 @@
     height: 14px;
   }
   .k-objective-body strong {
-    font-size: 14px;
+    font-size: 15px;
+    letter-spacing: -.008em;
   }
   .k-objective-body {
     padding: 7px 10px;
@@ -433,7 +439,7 @@
     font-size: 12px;
   }
   .k-row strong {
-    font-size: 14px;
+    font-size: 15px;
   }
   .k-atlas {
     position: static;
@@ -469,6 +475,7 @@
   .k-buttons button {
     font-size: 12px;
     padding: 10px;
+    min-height: 41px;
   }
 }
 @media (max-height: 580px) {
@@ -536,10 +543,16 @@
   .k-clock .k-mute, .k-clock .k-tools { flex: 1; justify-content: center }
   .k-signals > button { max-width: 100px }
 }
-@media (max-width: 389px) {
+@media (max-width: 460px) {
   .k-stats .k-avatar { display: none; }
 }
-@media (max-width: 356px) {
+@media (max-width: 419px) {
+  .k-northwest .k-mark { display: none; }
+  .k-northwest > .k-glass { padding: 5px 6px; }
+  .k-stats { padding-inline: 5px; gap: 4px; }
+  .k-level + .k-counter { padding-left: 4px; }
+}
+@media (max-width: 379px) {
   .k-stats .k-counter { display: none; }
 }
 @media (max-width: 365px) {
@@ -549,10 +562,32 @@
   .k-settings {
     padding: 15px;
   }
+  .k-goods .k-row { gap: 7px; padding-inline: 8px; }
+  .k-goods .k-row > span { width: 32px; }
+  .k-goods .k-cta { padding-inline: 8px; }
+  .k-sheet .k-sheet-head { gap: 9px; }
+  .k-sheet .k-sheet-head small { letter-spacing: .05em; }
+}
+@media (max-width:980px), (pointer:coarse) {
+  .k-city-goal:not(.folded) .k-objective-body > span {display:flex; line-height:1.25}
+  .k-city-goal:not(.folded) .k-objective-body p {display:block; font-size:12px; margin-top:5px; line-height:1.36}
+  .k-city-goal .k-banner {letter-spacing:.025em; gap:4px}
+  .k-city-goal .k-story-link {font-size:13px}
+}
+@media (max-height:580px) {
+  .k-city-goal:not(.folded) .k-objective-body {display:block; padding:5px 10px}
+  .k-city-goal:not(.folded) .k-objective-body p {display:none}
+  .k-city-goal .k-objective-body strong {font-size:13px}
+  .k-city-goal .k-story-link {display:flex; min-height:30px; padding:5px}
 }
 @media (prefers-reduced-motion: reduce) {
   .k-game * {
     animation: none !important;
     transition: none !important;
   }
+}
+/* The drawer temporarily replaces secondary controls rather than covering text. */
+@media (max-width: 980px), (max-height: 600px), (pointer: coarse) {
+  .k-hud:has(.k-rail.expanded) :is(.k-objective,.k-signals,.k-proximity,.k-touch,#k-destination){visibility:hidden}
+  .k-hud:has(.k-rail.expanded) .k-rail{box-shadow:0 12px 36px #08242252}
 }

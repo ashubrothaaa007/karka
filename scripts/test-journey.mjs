@@ -93,6 +93,10 @@ try {
         await click('Start exploring')
         await page.locator('#k-map').waitFor()
         await button('Offline practice').waitFor()
+        if (!(await button('Missions').isVisible())) await click('Open menu')
+        await click('Missions')
+        await click('Original route')
+        await button('Current mission').waitFor()
         assert.equal((await state()).course, course)
         console.log(label, 'Spawn')
         await path()
@@ -160,6 +164,7 @@ try {
         console.log(label, 'Reached ' + npc)
         for (let i = 0; i < 4; i++) {
           await click('Use example')
+          await click('Send reply')
           await click(i === 3 ? 'Finish mission' : 'Continue conversation')
         }
         await click('Keep exploring')
