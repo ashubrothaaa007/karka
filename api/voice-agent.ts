@@ -1,4 +1,3 @@
-import { createClient } from '@supabase/supabase-js'
 import { checkRateLimit } from '@vercel/firewall'
 import { voiceAgentsReleased } from '../supabase/functions/tea/release.ts'
 import { creditLedger, ledgerConfigured, type Reserve } from '../supabase/functions/tea/credits.ts'
@@ -93,13 +92,16 @@ export function createVoiceAgentIssuer(env: Env, localOrigin?: string, request: 
         if (gate.error || gate.rateLimited!==false) return json(503)
       }
       const signal=AbortSignal.any([req.signal,AbortSignal.timeout(12_000)])
-      const auth=createClient(config.authUrl,config.publishable,{
-        auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
-        global:{fetch:(url,init)=>request(url,{...init,signal,redirect:'error'})},
-      }).auth
-      const {data:{user},error}=await auth.getUser(token)
-      if (error || !user || user.is_anonymous) return json(401)
-      if (!config.pilots.includes(user.id)) return json(403)
+      // Verify the bearer with the configured Auth server. No session is
+      // persisted, and redirects cannot forward the token to another host.
+      const identity=await request(config.authUrl+'/auth/v1/user',{
+        method:'GET',headers:{authorization:'Bearer '+token,apikey:config.publishable},
+        signal,redirect:'error',cache:'no-store',credentials:'omit',
+      })
+      if (!identity.ok || identity.redirected) return json(401)
+      const user=await identity.json()
+      if (!user || user.is_anonymous || typeof user.id!=='string') return json(401)
+      if (!uuid.test(user.id) || !config.pilots.includes(user.id)) return json(403)
       if (pilot?.spent()) return json(409,{error:'pilot_closed'})
       if (check) {
         const remaining=await accountQuota(env,headers.get('authorization'),'status','','','',signal,request,localOrigin)
