@@ -14,7 +14,7 @@ import { regionalTutor, sarvamLanguage, speakers } from './speech.ts'
 import { documentForm, issueTicket, makeStudy, readDocument, readTicket, studyPrompt } from './documents.ts'
 
 import {
-  admitLesson, languageToolsHeader, languageToolsMode, speechAction, speechHeader,
+  admitLesson, assistanceHeader, assistanceMode, languageToolsHeader, languageToolsMode, speechAction, speechHeader,
   speechMode, speechPricingCurrent, type Reserve,
 } from './credits.ts'
 
@@ -327,13 +327,15 @@ export function createHandler({
       const type = req.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
       // The gateway sets this version itself after validating its own opt-in.
       const tools = languageTools === true && req.headers.get(languageToolsHeader) === languageToolsMode
+      const assist = !!speechProbe && tools && speechPricingCurrent()
+        && req.headers.get(assistanceHeader) === assistanceMode
       if (speechProbe && type !== 'application/json' && type !== 'audio/wav'
-        && !(tools && type && documentTypes.includes(type)))
+        && !(tools && type && documentTypes.includes(type)) && !(assist && type === diaryType))
         return json({ error: 'budget_blocked' }, 503)
       if (type === diaryType) {
         requireInput(isVoiceTarget(req.headers.get('x-karka-target'))
           && req.headers.get('x-karka-purpose') === 'diary' && req.headers.get('x-karka-consent') === 'yes')
-        if (!flags.dictate) throw new Failure(503, 'unavailable')
+        if (speechProbe ? !assist : !flags.dictate) throw new Failure(503, 'unavailable')
         const bytes = await readBody(req, maxBytes)
         validateRecording(bytes)
         if (++notes > 6) throw new Failure(429, 'busy')
@@ -385,7 +387,7 @@ export function createHandler({
       try { body = JSON.parse(new TextDecoder().decode(raw)) } catch { return json({ error: 'invalid_input' }, 400) }
       requireInput(body && typeof body === 'object')
       const target: unknown = body.target === undefined ? 'ml' : body.target
-      if (speechProbe && !speechAction(body.action, tools)) return json({ error: 'budget_blocked' }, 503)
+      if (speechProbe && !speechAction(body.action, tools, assist)) return json({ error: 'budget_blocked' }, 503)
       if (body.action === 'speak') {
         requireInput(isVoiceTarget(target) || (target === 'en' && body.mission === undefined))
         requireInput(plainText(body.text, 260) && nativeText(body.text, target))
@@ -406,7 +408,12 @@ export function createHandler({
         const ready = await speechProbe(req.signal)
         return json({ protocol: speechMode, ready, ...(ready && tools ? { languageTools: true } : {}) })
       }
-      if (body.action === 'assistance') return json(flags)
+      if (body.action === 'assistance') {
+        if (!speechProbe) return json(flags)
+        // This read-only check neither reserves credits nor contacts Sarvam.
+        const ready = assist && await speechProbe(req.signal)
+        return json({ prism: ready, embeddings: ready, dictate: ready })
+      }
       if (body.action === 'retryHint' || body.action === 'relatedPhrases') {
         requireInput(isVoiceTarget(body.target) && validLocation(body))
         const story = body.story === true
@@ -414,10 +421,10 @@ export function createHandler({
         const turn = scenes[body.mission]?.turns[body.step]
         requireInput(turn)
         if (body.action === 'retryHint') {
-          if (!flags.prism) throw new Failure(503, 'unavailable')
+          if (speechProbe ? !assist : !flags.prism) throw new Failure(503, 'unavailable')
           return json({ topic: await assistance.classify(sarvam, turn) })
         }
-        if (!flags.embeddings) throw new Failure(503, 'unavailable')
+        if (speechProbe ? !assist : !flags.embeddings) throw new Failure(503, 'unavailable')
         return json({ indices: await assistance.rank(sarvam, target, story, scenes, body.mission, body.step) })
       }
       if (body.action === 'translate') {

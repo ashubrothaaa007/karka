@@ -13,8 +13,14 @@ const speechActions = new Set(['health', 'assistance', 'transcribe', 'speak', 't
 export const languageToolsMode = 'translate-scan-v1'
 export const languageToolsHeader = 'x-karka-language-tools'
 const toolActions = new Set(['translate', 'upload', 'scan', 'study'])
-export function speechAction(action: string, tools = false) {
-  return speechActions.has(action) || (tools && toolActions.has(action))
+// Only the upgraded production gateway can request these extra operations.
+// A legacy gateway (including one with translate-scan-v1) never sends this header.
+export const assistanceMode = 'assist-v1'
+export const assistanceHeader = 'x-karka-assistance'
+const assistanceActions = new Set(['retryHint', 'relatedPhrases', 'dictate'])
+export function speechAction(action: string, tools = false, assist = false) {
+  return speechActions.has(action)
+    || (tools && (toolActions.has(action) || (assist && assistanceActions.has(action))))
 }
 const chatDeadline = Date.parse('2027-01-01T00:00:00+05:30')
 
