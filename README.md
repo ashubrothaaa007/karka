@@ -1,40 +1,157 @@
 <p align="center">
-  <img src="public/karka.svg" width="88" height="88" alt="Kili, KARKA’s squirrel companion" />
+  <img src="public/karka.svg" width="88" height="88" alt="Kili, KARKA’s squirrel guide" />
 </p>
 
-<h1 align="center">KARKA</h1>
+<h1 align="center">KARKA · கற்க</h1>
 <p align="center"><strong>Don’t just speak. Learn.</strong></p>
-
 <p align="center">
-  <a href="https://karka-roan.vercel.app/"><strong>Play KARKA</strong></a> ·
-  <a href="#quick-start">First mission</a> ·
-  <a href="#explore-ten-cities">Languages</a> ·
-  <a href="#sarvam-integrations">Sarvam integrations</a> ·
+  <a href="https://karka-roan.vercel.app/"><img alt="Play KARKA live" src="https://img.shields.io/badge/Play_KARKA_Live-A8ED82?style=for-the-badge&amp;logo=vercel&amp;logoColor=103F3F" /></a>
+</p>
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#gameplay-gallery">Screenshots</a> ·
+  <a href="#system-architecture">Architecture</a> ·
+  <a href="#sarvam-integrations">Sarvam AI</a> ·
   <a href="#installation-and-local-development">Run locally</a>
 </p>
 
-KARKA is a 3D language-learning game set in ten Indian cities. In Chennai, ask Kumar for a ride, agree on a fare and pick up an order slip. When you reach Mani’s tea stall, you’ll need to remember what the team asked for. Each conversation gives you a reason to understand the next one.
+<p align="center">
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-155E75?logo=react" />
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&amp;logoColor=white" />
+  <img alt="Three.js" src="https://img.shields.io/badge/Three.js-102C32?logo=threedotjs" />
+  <img alt="Supabase" src="https://img.shields.io/badge/Supabase-17574E?logo=supabase" />
+  <img alt="Sarvam AI" src="https://img.shields.io/badge/Sarvam_AI-F4AE44" />
+</p>
 
-[![Kili and a learner face Mani’s tea stall in Chennai. The first City Story mission is to ask Kumar for a ride.](docs/gameplay/chennai.png)](https://karka-roan.vercel.app/)
+**KARKA is a 3D language-learning game set in ten Indian cities.** You may know the Tamil word for tea. Can you ask a driver to take you to the tea shop, negotiate the fare and remember how your friends want their tea?
 
-**Public release** · Play as a guest with the built-in lessons, scripted conversations and games. No account, microphone or API key is required. **Offline practice** means the course checks your answers without a paid service. You still need an internet connection to load the hosted app and its assets. Paid Sarvam requests and real-time calls are disabled.
+Kili, your squirrel guide, walks the route with you. Each conversation gives you a detail you need at the next stop. [Play in your browser](https://karka-roan.vercel.app/) or [run it locally](#installation-and-local-development).
+
+[![Chennai in KARKA. Kili stands by the tea stall while the objective points to Kumar at the auto stand.](docs/gameplay/chennai.png)](https://karka-roan.vercel.app/)
+
+<p align="center"><strong>10 languages · 10 cities · 60 story chapters · 20 optional conversations · 400 vocabulary cards</strong></p>
 
 ## Quick start
 
-1. [Open KARKA](https://karka-roan.vercel.app/), enter a display name, choose a city and select **Beginner** for translations and sample replies.
-2. Open **Story Mode** and choose **Walk with Kili** or follow the mint marker to the driver. On a phone, open the menu at the top left.
-3. Press **E** or tap the nearby character. Type a reply in the course script or Roman letters. **Use example** fills an editable draft. Send it to take your turn.
-4. Finish the ride and follow the next objective. Keep the order slip handy. The details matter at the counter.
+[Open KARKA](https://karka-roan.vercel.app/) on a phone or desktop. Choose how you want to play.
 
-Returning to an older save? Select **Start City Story** or **Continue City Story** from the objective card, **Missions** or **Learning Path**. **Missions → Original route** restores the earlier checkpoints. Both routes share the same first-completion rewards.
+| Start with | What happens |
+| --- | --- |
+| **Practise offline** | Explore the city, type replies and play course activities without email or a microphone. The hosted game still needs a connection to load its files. |
+| **Email sign-in** | Enter your email, then the one-time code from your inbox. New players choose a display name. Sign in for online lessons, translation, scanning and manual cloud saves. |
 
-[City Story walkthrough](docs/CITY_STORY.md) · [Two-minute demo script](docs/DEMO_SCRIPT.md) · [Controls](#controls)
+### Your first conversation
+
+1. Choose **Tamil · Chennai** and **Beginner**. Start **City Story** and follow the marker to the auto stand, or choose **Walk with Kili**.
+2. Press **E** or tap **Speak with Kumar**. Type in Tamil or Roman letters. **Use example** fills a reply you can edit.
+3. Agree on ₹150 and ask how long the ride takes. Next, read Revathi’s order slip at Chennai Central. At Mani’s stall, remember both teas should be sugar-free.
+
+> **Kumar** · எங்க போகணும்?<br>
+> *Where do you want to go?*
+>
+> **You** · டீ கடைக்குக் கூட்டிட்டுப் போங்க.<br>
+> *Please take me to the tea shop.*
+
+[Six-stop walkthrough](docs/CITY_STORY.md) · [Two-minute demo](docs/DEMO_SCRIPT.md) · [Controls](#controls)
+
+## System architecture
+
+The browser can check a typed reply against the course on its own. For online coaching, the Vercel gateway validates the request and the Supabase Edge Function reserves credits before contacting Sarvam.
+
+```mermaid
+flowchart TD
+    UI["KARKA in the browser<br/>React · TypeScript · Vite"]
+    UI --> World["3D city or overhead map<br/>React Three Fiber<br/>Three.js · Web Audio"]
+    UI --> Engine["Mission state<br/>Local answer checks"]
+    Engine <--> Local[("Device progress")]
+    UI <-->|"Email and code"| Auth["Supabase Auth"]
+    UI <-->|"Save or restore"| Saves[("Postgres saves<br/>Row-level security")]
+    UI -->|"Online requests"| Gate["Vercel /api/tea<br/>Firewall and validation"]
+    Gate -->|"Verify tool users"| Auth
+    Gate -->|"Check Kili account<br/>and session"| Quota[("Daily account quota")]
+    Gate -->|"Private request"| Edge["Supabase tea function"]
+    Edge <-->|"Reserve before dispatch"| Budget[("Shared credit ledger")]
+    Edge -->|"Speech and coaching"| Voice["Saaras · Sarvam 105B<br/>Bulbul"]
+    Edge -->|"Translation and reading"| Tools["Mayura<br/>Document AI Parse"]
+    classDef app fill:#123e40,stroke:#0d3032,color:#fffdf2
+    classDef check fill:#e2f5d8,stroke:#307759,color:#123e40
+    classDef provider fill:#fff2d7,stroke:#b06d30,color:#512900
+    class UI,Edge app
+    class Gate,Budget,Quota check
+    class Voice,Tools provider
+```
+
+| Follow a request | Where to look |
+| --- | --- |
+| Load a language and enter the city | [Course loader](src/data/loadCourse.ts) · [Districts](src/world/town.ts) · [Audio focus](src/audio/focus.ts) |
+| Connect a reply to the next objective | [Story rules](supabase/functions/tea/story.ts) · [Game state](src/services/game.ts) |
+| Verify a user and admit an online session | [Email sign-in](src/components/AccountGate.tsx) · [Gateway](api/tea.ts) · [Kili quota](api/_lib/kiliQuota.ts) |
+| Reserve credits and call a provider | [Edge entry point](supabase/functions/tea/index.ts) · [Reservations](supabase/functions/tea/credits.ts) · [Request handler](supabase/functions/tea/server.ts) |
+
+[Architecture notes](docs/ARCHITECTURE.md) · [Database model](docs/DATABASE.md) · [Audio design and credits](docs/SOUND.md)
+
+## Gameplay gallery
+
+| Find your next Hindi lesson | Read the tutor’s feedback |
+| --- | --- |
+| ![Delhi learning path with linked Hindi activities](docs/gallery/delhi-path.webp) | ![Malayalam coaching with suggested phrasing and scoring reasons](docs/gallery/malayalam-evaluation.webp) |
+| **Ask for tea in Tamil** | **Read a Telugu menu** |
+| ![Instant Translate turns an English request for tea into Tamil](docs/gallery/translate.webp) | ![Scan and Learn shows a Telugu sample page and asks for consent](docs/gallery/menu.webp) |
+
+<details>
+<summary><strong>More screenshots · City walks, study tools and transcript review</strong></summary>
+
+| Walk the Kolkata riverfront | Explore Bhubaneswar |
+| --- | --- |
+| ![Truss bridge over the river in Kolkata](docs/gallery/kolkata.webp) | ![Temple towers in Bhubaneswar](docs/gallery/bhubaneswar.webp) |
+| **Walk with Kili in Bengaluru** | **Visit Marina Beach in Chennai** |
+| ![Kili and the player face a filter coffee stall in Bengaluru](docs/gallery/bengaluru.webp) | ![Beach path with fishing boats and a lighthouse in Chennai](docs/gallery/marina.webp) |
+| **Find Biju’s tea house in Kochi** | **Ask Kili for a hint** |
+| ![Kili walks through Kochi towards the tea house](docs/gallery/kochi.webp) | ![Kili suggests directions and a Malayalam phrase to practise](docs/gallery/kili.webp) |
+| **Practise an Odia word** | **Turn a scan into a lesson** |
+| ![Odia vocabulary card with an example sentence](docs/gallery/odia.webp) | ![Extracted vocabulary, a quiz and a practice reply](docs/gallery/scan-study.webp) |
+
+**Check the transcript before sending your reply**
+
+![Editable Tamil transcript of a tea order](docs/gallery/tamil-transcript.webp)
+
+</details>
+
+### On a phone
+
+| Order tea in Punjabi | Choose a mini-game | Play Kili’s Auto Run |
+| --- | --- | --- |
+| ![Gurmeet greets the player in Punjabi with an English translation and a suggested reply](docs/gameplay/amritsar.jpg) | ![Mini Games menu with Fix the Order and Magic Microphone](docs/gameplay/mini-games.png) | ![Pick the Tamil phrase that asks for a ride to the tea shop](docs/gameplay/auto-run.png) |
+
+<p align="center">
+  <img width="30%" src="docs/gallery/atlas-mobile.webp" alt="City and language picker in portrait orientation" />
+  <img width="30%" src="docs/gallery/delhi-mobile.webp" alt="Touch joystick and movement controls in Delhi" />
+  <img width="30%" src="docs/gallery/phrasebook.webp" alt="Saved Phrasebook in a phone-sized viewport" />
+</p>
+
+<details>
+<summary><strong>Earlier builds · First lesson, rewards and mobile controls</strong></summary>
+
+| Meet Kili | Start the Tamil trail |
+| --- | --- |
+| ![Earlier profile screen asking for a display name](docs/gallery/onboarding.webp) | ![Tamil trail beginning with the Learn five words activity](docs/gallery/tamil-path.webp) |
+| **Finish a mission** | **Review city progress** |
+| ![Mission summary with four completed objectives and rewards](docs/gallery/reward.webp) | ![Earlier Progress view with two courses and a shared wallet](docs/gallery/both-progress.webp) |
+
+<p align="center">
+  <img width="31%" src="docs/gallery/mobile.webp" alt="Joystick, sprint and jump controls on a Kochi street" />
+  <img width="31%" src="docs/gallery/mobile-tamil.webp" alt="Tamil lesson path in a portrait viewport" />
+</p>
+
+</details>
+
+Screenshots come from browser walkthroughs across releases. Phone layouts use touch emulation. Some examples show earlier menus or simulated provider responses.
 
 ## Explore ten cities
 
-Each course has six connected story missions, two optional conversations and eight learning units with five vocabulary cards each. Across the ten courses that adds up to **60 story missions, 20 optional conversations, 80 units and 400 cards**.
+Each city has six connected story chapters, two optional conversations and eight learning units. Each unit introduces five words. Switch cities through **Settings** or **Progress** to pick up where you left off.
 
-![Ten illustrated city cards with the language, native script, local landmark and course progress](docs/gameplay/destinations.jpg)
+![KARKA destination picker with ten languages, local scripts and separate city progress](docs/gameplay/destinations.jpg)
 
 | Language | City | A scene to explore |
 | --- | --- | --- |
@@ -49,24 +166,39 @@ Each course has six connected story missions, two optional conversations and eig
 | Punjabi · ਪੰਜਾਬੀ | Amritsar | Hall Bazaar and a kulcha stop |
 | Odia · ଓଡ଼ିଆ | Bhubaneswar | The carved towers of Old Town |
 
-Explanations are in English by default. The Malayalam course also offers Tamil explanations. Switch destinations in **Settings** or **Progress** to resume another city.
+English explanations are available across the courses. Malayalam learners can also choose Tamil explanations.
 
 ## How to play
 
-- **Explore** on foot with a minimap, guided walking, local signs and directional sound. Choose automatic graphics quality or a manual preset. The overhead map keeps navigation available if WebGL 2 is unavailable.
-- **Learning Path** takes you from five new words to listening, sentence building, speaking rehearsal and a conversation. Change between Beginner, Guided and Immersive help. Save useful lines in your Phrasebook and revisit words due for review.
-- **Mini Games** includes Kili’s Auto Run, Fix the Order, Magic Microphone, Break the Glass, Secret Detective, Translation Bridge and Listen and Catch. Try a printed ticket with offline clues or build an order by typing. Skip an activity to return to your chapter or lesson.
-- **Talk with Kili** offers eight ungraded modes across all ten languages. Choose Free Talk, Daily Conversation, Shopping Practice, Travel Practice, Restaurant Practice, Interview Practice, Vocabulary Revision or Tell Kili About Your Day. Course-only practice is unlimited.
-- **Story Cinema** unlocks after the sixth chapter in each city. Watch the illustrated story with captions and answer the recall questions.
-- **Progress** tracks vocabulary, conversation history, goals and achievements. Earn XP, coins, stickers and chests. Each city keeps its own checkpoints while your avatar, wallet and streak travel with you.
+### Follow the order slip
 
-### Gameplay gallery
+In Chennai, each conversation gives you something to use later. Other cities adapt the route to their own languages and local settings.
 
-| Order tea in Amritsar | Choose a game | Ask the driver for a ride |
+| Stop | Your task | Language skill |
 | --- | --- | --- |
-| ![Gurmeet opens a Punjabi conversation with a pronunciation guide, meaning and editable reply](docs/gameplay/amritsar.jpg) | ![Mini Games showing Auto Run, Fix the Order and Magic Microphone](docs/gameplay/mini-games.png) | ![Kili’s Auto Run asks which Tamil phrase requests a ride to the tea shop](docs/gameplay/auto-run.png) |
+| 1 · Kumar’s auto stand | Ask for a ride, negotiate the fare and check how long it takes. | Requests and numbers |
+| 2 · Chennai Central | Read the order slip with Revathi and repeat the order. | Reading and quantities |
+| 3 · Mani’s tea stall | Remember the sugar preference, ask the total and pay ₹30. | Recall and polite corrections |
+| 4 · MTC bus stop | Confirm the bus to Marina Beach and ask for a reminder. | Directions and time |
+| 5 · Mylapore Market | Ask Selvi for half a kilo of tomatoes and a bunch of coriander. | Measurements and prices |
+| 6 · Gopal Tiffin Centre | Read the menu, order breakfast and ask how to reach the bus stop. | Combining earlier skills |
 
-All screenshots on this page come from local browser walkthroughs of course practice. The portrait views use Chrome touch emulation.
+After the sixth chapter, **Story Cinema** unlocks an illustrated recap with captions and recall questions. Returning players can select **Continue City Story** or open **Missions → Original route** to revisit earlier checkpoints.
+
+### Practise between missions
+
+- **Learning Path** takes you from five words through listening, sentence building and speaking rehearsal to a conversation. Choose Beginner, Guided or Immersive support.
+- **Talk with Kili** offers ungraded, turn-based practice. In online mode you send one reply at a time and hear Kili’s answer. Try Free Talk, Daily Conversation, Shopping Practice, Travel Practice, Restaurant Practice, Interview Practice, Vocabulary Revision or Tell Kili About Your Day.
+- **Instant Translate** works in either direction between English and your learning language. Check the wording before saving a phrase.
+- **Scan & Learn** turns a printed page into text you can review, translate and practise. Try the sample menu first. Only upload a page you have permission to share.
+- **Saved Phrasebook** keeps useful lines for later. **Progress** tracks goals, vocabulary and conversation history. Your avatar and rewards travel between cities.
+
+<details>
+<summary><strong>Seven mini-games</strong></summary>
+
+Try **Kili’s Auto Run**, **Fix the Order**, **Magic Microphone**, **Break the Glass**, **Secret Detective**, **Translation Bridge** and **Listen and Catch**. You can skip a game and return to the lesson.
+
+</details>
 
 ### Controls
 
@@ -80,48 +212,45 @@ All screenshots on this page come from local browser walkthroughs of course prac
 | Get a hint | Click Kili | Tap Kili |
 | Pause or close | Escape | Pause or close button |
 
+If WebGL 2 is unavailable, the overhead map keeps the city playable. Adjust graphics quality, sound and learning support in **Settings**.
+
+<a name="how-sarvam-ai-powers-karka"></a>
+
 ## Sarvam integrations
 
-The first eight services have [earlier provider checks on selected inputs](docs/INTEGRATIONS.md). The release tests use simulated provider responses. **No paid service is enabled in the public game.** A successful fixture checks how the game handles a response. It cannot establish recognition quality or current provider availability.
+The [28 December 2026 release](https://github.com/ashubrothaaa007/karka/commit/f6064f7a117c1a27ace27634ae3a86f94e2936d8) configures five Sarvam services for online lessons and language tools. The **11 products** below also include three optional integrations, a separate live-call pilot and two tools used to prepare content.
 
-| Product | Role in KARKA | Evidence and limits |
+| Product | What it does | Release status |
 | --- | --- | --- |
-| Sarvam 105B | Character dialogue, corrections and structured assessment | Selected Tamil, Malayalam and Telugu turns. Invalid replies can fail validation. |
-| Saaras v4 | Speech-to-text with an editable transcript | Selected recordings, including synthetic speech. Recognition across accents needs human testing. |
-| Bulbul v4 Flash | Spoken lines, examples and replay | Selected generated clips. Local listening depends on available device voices. |
-| Mayura / Sarvam Translate | Contextual translation and reviewed document lines | Selected bidirectional translations. A previous Hindi example mistranslated ginger tea. |
-| Document AI | Extract a printed page, review it and practise a reply | Earlier Telugu extraction was partial. Sample documents retain an offline reading path. |
-| Sarvam Prism | Select a retry clue from a public lesson objective | A Tamil sample identified quantity. The learner’s private reply stays out of this classifier. |
-| Token Factory embeddings | Rank related phrases from the course | Tamil and Malayalam examples returned course references. |
-| Dictate | Draft an order or diary note from a consented clip | Synthetic Tamil sample. Typed notes stay available locally. |
-| Voice Agents | Separate real-time, ungraded conversation pilot | Committed v3 shows Simran AI Companion. The SDK rehearsal used simulated signing and audio. No live KARKA conversation has been verified. |
-| Content Studio | Authoring and optional Chennai welcome narration | English and revised Tamil tracks were tested privately. Public distribution is on hold pending free-minute licensing, voice, background and attribution clearance. Story Cinema remains separate. |
-| Indus Cowork | Editorial review of a hosted GitHub snapshot | A supplied audit informed local corrections. It covered an earlier snapshot, with no native-speaker sign-off for this release. |
+| **Saaras v4** | Transcribes a short recording so the learner can correct what the system heard. | Enabled for online lessons |
+| **Sarvam 105B** | Generates character replies, feedback and structured judgments that the server validates. | Enabled for online lessons |
+| **Bulbul v4 Flash** | Reads character lines and examples aloud. | Enabled for online lessons |
+| **Mayura / Sarvam Translate** | Translates between English and the selected language, including reviewed lines from a document. | Enabled for verified accounts |
+| **Document AI Parse** | Extracts text from a single printed page after the learner agrees to upload it. | Enabled for verified accounts |
+| **Sarvam Prism** | Selects a retry clue from the lesson objective without sending the learner’s private reply to the classifier. | Optional, disabled in production |
+| **Token Factory embeddings** | Ranks related phrases from the course for the current situation. | Optional, disabled in production |
+| **Dictate** | Drafts an editable order or diary note from a recording the learner chooses to share. | Optional, disabled in production |
+| **Voice Agents** | Supports a separate real-time conversation pilot with Kili. | Simulated pilot, live calls disabled |
+| **Content Studio** | Provided English and Tamil welcome narration for Chennai. | Tested locally. The public build uses text pending clearance for the free-minute export, voices, background audio and attribution. |
+| **Indus Cowork** | Reviewed a GitHub snapshot and identified language issues, including a colloquial Tamil request. | Editorial review of 40 files from an earlier snapshot |
+
+[Release configuration](docs/EMAIL_AND_TOOLS.md) · [Earlier integration tests](docs/INTEGRATIONS.md) · [Voice Agents pilot](docs/VOICE_AGENTS.md) · [Language review](docs/AUTHORING.md#indus-cowork)
 
 ### Voice practice
 
-The original speaking assessment works independently of the Voice Agents pilot. In a provisioned environment, the learner records a short clip, reviews and edits the transcript, then submits the answer. A typed answer can skip transcription. The server validates the tutor’s response and calculates a score for the submitted words.
+The original speaking assessment works independently of the Voice Agents pilot. Record a short reply, check the transcript and correct any misheard words. You can also type directly. The server checks the feedback format before it calculates the score for a graded conversation.
 
 | Intent and meaning | Grammar | Vocabulary | Context | Naturalness and politeness | Total |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 30 | 20 | 20 | 15 | 15 | 100 |
+| 30 | 20 | 20 | 15 | 15 | **100** |
 
-The rubric does not measure accent or pronunciation. Silence and failed requests leave the objective open. Scripted practice checks authored variants without issuing an AI score. [Scoring contract](supabase/functions/tea/contract.ts) · [Speaking pipeline](docs/API_INTEGRATION.md) · [Kili sessions](docs/KILI.md#daily-voice-limit)
+KARKA scores the **words you submit**, including any edits you make to the transcript. Accent and pronunciation are outside the rubric. Silence or a failed request leaves the objective open. Offline practice checks authored alternatives and awards no AI score.
 
-## System architecture
-
-| Layer | Implementation |
-| --- | --- |
-| Browser | React 19, TypeScript, Vite and Tailwind CSS. The [course loader](src/data/loadCourse.ts) loads the selected curriculum and font. |
-| City and audio | Three.js, React Three Fiber and Web Audio. [Districts](src/world/town.ts) load separately. [Audio focus](src/audio/focus.ts) coordinates ambience, playback and microphone capture. |
-| Learning | The [story engine](supabase/functions/tea/story.ts) connects dialogue, route and order details. Course progress stays in browser storage. Optional manual cloud saves use Supabase Auth and PostgreSQL row-level security. |
-| Optional online services | A same-origin [Vercel gateway](api/tea.ts) fronts the [private Supabase Edge Function](supabase/functions/tea/server.ts). A separate [issuer](api/voice-agent.ts) controls live calls. Both Kili paths share account admission. |
-
-[Architecture and data flow](docs/ARCHITECTURE.md) · [Audio design and credits](docs/SOUND.md) · [Database model](docs/DATABASE.md)
+[Scoring contract](supabase/functions/tea/contract.ts) · [Speaking pipeline](docs/API_INTEGRATION.md) · [Kili session rules](docs/KILI.md#daily-voice-limit)
 
 ## Installation and local development
 
-Use Node.js 24 or newer and the pnpm version pinned in [package.json](package.json). A recent WebGL 2 browser supports the 3D view.
+Use **Node.js 24 or newer** and **pnpm 12.23.0** as specified in [package.json](package.json). A fresh checkout supports local course practice without a Supabase project, API keys or Docker.
 
 ```sh
 git clone https://github.com/ashubrothaaa007/karka.git
@@ -130,31 +259,53 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open the address printed by Vite. Guest play requires no environment file, database or Docker. Run `pnpm build` to create `dist` and `pnpm preview` to inspect the built frontend.
+Open the local URL printed by Vite. Run `pnpm build` to create `dist/` and `pnpm preview` to preview the frontend.
 
 ### Optional configuration
 
-- **Cloud saves** use `VITE_SUPABASE_SYNC_ENABLED`, `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for the same project. Only public values belong in the browser. Keep development loopback settings out of production.
-- **Online lessons** require a secured gateway, private Edge Function, fresh provider credentials, request limits and a trusted shared ledger. [Release controls](supabase/functions/tea/release.ts) keep paid operations off even if old environment settings are present. See [deployment prerequisites](docs/DEPLOYMENT.md) and [spending controls](docs/SARVAM_BUDGET.md).
-- **Live calls** stay disabled. The [pilot checklist](docs/VOICE_AGENTS.md) covers verified sign-in, an allowlisted account, the provider-approved browser WebSocket hostname, a provider-enforced duration limit, budget accounting and separate runtime verification.
+| Capability | Setup |
+| --- | --- |
+| Email and cloud saves | Set `VITE_SUPABASE_SYNC_ENABLED=true`, `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for the same project in the build environment. Set up email delivery, both OTP templates and exact redirect URLs. |
+| Online lessons | Use a secured Vercel gateway and a private Supabase Edge Function with the shared spending ledger, server credentials and rate limits. Keep private values out of all `VITE_` variables. |
+| Translation and document tools | Both servers must opt in. Each request requires a verified account. Use the [email and tools guide](docs/EMAIL_AND_TOOLS.md) and [lesson voice guide](docs/LESSON_VOICE.md) before configuring a hosted build. |
 
 ## Security and privacy
 
-- **Guest data** stays in this browser profile and origin. Clearing site data removes local progress. Cloud saves require a separate sign-in and explicit save or restore. Diary entries stay on the device. Avoid personal information in practice replies and documents.
-- **Recording** requires a user action and browser permission. Vocabulary **Record & compare** keeps the clip on the device until you leave the card. In online Kili practice, consent for one transcription is separate from optional sharing for the current topic. A live call has its own notice and consent.
-- **Account quota** allows three Kili voice sessions per verified user per day across languages, modes and live calls. Later turns in one admitted session reuse its slot. The count resets at midnight in India. Course practice and the original speaking assessment are separate.
-- **Spending** is capped at 1,000 cumulative credits for KARKA’s billable operations across all users. The server reserves an upper bound under a database lock before dispatch. Missing or rejected reservations block spending. The ledger was tested locally. Production spending remains disabled.
-- **Secrets** belong in private server settings. Never put provider keys, service credentials or gateway tokens in browser variables, screenshots, logs or source control.
+- **Account and saves.** View your email or sign out under **Settings → Account**. Choose **Progress → Cloud saves** to save or restore. Cloud saves include recent conversation text and scores and exclude audio. Local progress and diary notes stay in this browser profile. Anyone using the same profile can access local data. Clearing site data can erase it.
+- **Microphone.** Recording requires a player action and browser permission. For online transcription, Sarvam receives the clip when you stop recording. You can edit the transcript before submitting your reply. **Record & compare** on vocabulary cards keeps audio local.
+- **Sharing with Kili.** **Agree and record** sends one clip for transcription. **Use Sarvam voice** is a separate opt-in for the current topic. It shares clips, replies and up to four previous online turns with Sarvam for coaching and playback.
+- **Documents.** Each upload requires consent. Remove personal information and photo metadata first. Sarvam [documents a 45-day default](https://docs.sarvam.ai/doc-ai/resources/data-retention) for uploaded documents and results, subject to the applicable agreement.
+- **Kili allowance.** Each verified account can start **three Kili voice sessions per day** across all cities and modes. The first online request the server admits for a topic counts, even a greeting or typed reply. Further turns in that session use the same slot. The count resets at midnight IST. Offline practice is unlimited.
+- **Shared budget.** All users share one cumulative **1,000-credit** limit for KARKA requests to Sarvam. The server reserves an upper bound before each billable request. Concurrent requests draw from the same locked balance. If a reservation fails, the request stops. Reservations stand even if the provider fails. The budget never resets automatically.
+
+The December release [pauses metered requests](supabase/functions/tea/credits.ts) on **1 January 2027 at 00:00 IST** pending a pricing review. See [how reservations work](docs/SARVAM_BUDGET.md#how-admission-works).
 
 ## Verification
 
-Run these checks from the repository root. The browser suites use Chrome or Playwright Chromium and exercise local fixtures.
+The [`f6064f7` release](https://github.com/ashubrothaaa007/karka/commit/f6064f7a117c1a27ace27634ae3a86f94e2936d8) passed **789 of 789 automated tests** in Vitest. Release checks covered all ten courses, account switching, cloud restore and upload consent. Separate browser checks covered mobile layouts and WebGL recovery. Isolated PostgreSQL tests exercised concurrent quota and budget reservations.
+
+| Check | What was verified |
+| --- | --- |
+| Hosted deployment | The public site returned HTTP 200. The gateway reported `ready: true` and `languageTools: true` at release. |
+| Email login | The release check confirmed the production redirect, SMTP settings and both email templates. Browser tests simulated sign-in. No real email was sent during those checks. |
+| Sarvam responses | Automated tests used simulated responses. The production health check verifies configuration only. Live speech, translation and document extraction require separate provider checks. |
+
+Run the core checks from the repository root.
 
 ```sh
 pnpm test
 pnpm typecheck
 pnpm build
 node scripts/check-release.mjs
+```
+
+<details>
+<summary><strong>Browser and database checks</strong></summary>
+
+Run `pnpm build` before the browser walkthroughs. Use Chrome or Playwright Chromium. The [email test instructions](docs/EMAIL_AND_TOOLS.md#offline-verification) require a separate disposable build with mock settings.
+
+```sh
+node scripts/test-lesson-ui.mjs
 node scripts/test-chennai-intro.mjs --public
 pnpm test:regions
 pnpm test:arcade
@@ -163,10 +314,23 @@ node scripts/test-global-voice.mjs --isolated
 node scripts/test-tamil-pilot.mjs
 ```
 
-For isolated PostgreSQL tests with Docker and the cached test image, run `node scripts/test-kili-quota.mjs` and `node scripts/test-sarvam-credits.mjs`. The live voice smoke test is billable and excluded from the offline workflow.
+With Docker and the isolated PostgreSQL test image available locally, run the database checks separately.
+
+```sh
+node scripts/test-kili-quota.mjs
+node scripts/test-sarvam-credits.mjs
+```
+
+See [testing notes](docs/TESTING.md) for individual suites and historical runs. Keep live provider tests separate because they can consume credits.
+
+</details>
 
 ## Known limitations
 
-Scripted practice recognises a finite set of answers. Native speakers still need to review regional wording, pronunciation guides and translations. City layouts, fares and timetables are fictional. Physical phone performance, microphone echo and speaker quality vary by device.
+Offline replies cover a finite list of accepted variants. Regional wording still needs native-speaker review. Check names, numbers and prices after translation or scanning. City layouts, fares and timetables are fictional. Graphics performance and microphone quality vary by device.
+
+---
 
 Built by [@ashubrothaaa007](https://github.com/ashubrothaaa007) for the **Sarvam Year-End Hackathon** · Resolution 04 — Learn a New Skill.
+
+[Play KARKA](https://karka-roan.vercel.app/) · [Quick start](#quick-start) · [Gameplay gallery](#gameplay-gallery) · [System architecture](#system-architecture)
