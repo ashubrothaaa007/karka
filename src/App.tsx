@@ -6,14 +6,15 @@ import { gameUnlocked } from './services/arcade'
 import type { GameId } from './data/arcade'
 import { OpenTool, type ToolRequest } from './components/ToolButton'
 import { cancelVoice } from './audio/focus'
-import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { AccountContext } from './components/Account'
+import { Component, useContext, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Brand, Hud, Note, Rail, type Page } from './components/Hud'
 import { installAudio, useCityAudio } from './audio/cues'
 import { FlatCity, mapDrawing } from './components/Atlas'
 import { Profile } from './components/Profile'
 import { Arrival, DestinationPicker } from './components/Destinations'
 import type { Course } from './data/destinations'
-import { voiceHealth, voiceIssue, unavailable } from './services/voice'
+import { devicePractice, voiceHealth, voiceIssue, unavailable } from './services/voice'
 import { VoiceStatus, prefersOffline, rememberOffline } from './components/VoiceStatus'
 import './styles/voice-status.css'
 import {
@@ -83,6 +84,7 @@ const loader = (
 type Opening = { initial: ReturnType<typeof readGame> }
 
 function Journey({ initial }: Opening) {
+  const owner = useContext(AccountContext)?.id ?? devicePractice?.owner
   const [game, update] = useState(() => ({ ...initial.game, live: false }))
   const [page, setPage] = useState<Page>(
     initial.returning && initial.game.profileReady ? 'Arriving' : 'Welcome',
@@ -117,6 +119,7 @@ function Journey({ initial }: Opening) {
   const previous = useRef<Page>('Explore')
   const intentional = useRef(prefersOffline())
   const [voiceError, setVoiceError] = useState('')
+  const [languageTools, setLanguageTools] = useState(false)
   const checking = useRef<AbortController | null>(null)
   const [minutes, setMinutes] = useState(16 * 60 + 12)
   const drag = useRef<{ x: number; y: number; id: number } | null>(null)
@@ -153,10 +156,10 @@ function Journey({ initial }: Opening) {
     if (pageRef.current === 'Welcome') return
     const { x, z, yaw } = player
     const loc = [x, z, yaw].join()
-    const ok = saveGame({ ...gameRef.current, position: { x, z, yaw } })
+    const ok = saveGame({ ...gameRef.current, position: { x, z, yaw } }, owner)
     lastPosition.current = loc
     setSaved(ok)
-  }, [player])
+  }, [player, owner])
   const go = useCallback(
     (next: Page) => {
       if (next === 'Destinations') pickerOrigin.current = pageRef.current
@@ -286,6 +289,7 @@ function Journey({ initial }: Opening) {
     checking.current?.abort()
     checking.current = null
     setAvailable(false)
+    setLanguageTools(false)
     setVoiceError('You chose offline practice.')
     update(g => g.live ? {...g, live:false} : g)
   }, [])
@@ -300,7 +304,8 @@ function Journey({ initial }: Opening) {
     checking.current = c
     if (manual) setAvailable(null)
     const signal = AbortSignal.any([c.signal, AbortSignal.timeout(6000)])
-    const { ready, issue } = await voiceHealth(signal).catch(cause => ({
+    const { ready, issue, languageTools: tools } = await voiceHealth(signal).catch(cause => ({
+      languageTools: false,
       ready: false,
       issue: cause instanceof Error && cause.name === 'TimeoutError'
         ? 'The voice gateway timed out. Retry when connected.' : voiceIssue(cause, unavailable),
@@ -309,6 +314,7 @@ function Journey({ initial }: Opening) {
     checking.current = null
     setAvailable(ready)
     setVoiceError(issue)
+    setLanguageTools(ready && tools === true)
     update(g => g.live === ready ? g : {...g, live:ready})
     return ready
   }, [offline])
@@ -432,7 +438,7 @@ function Journey({ initial }: Opening) {
   }
   const study = { game, update: change, track, review, onClose: () => go('Explore') }
   return (
-    <VoiceStatus.Provider value={{ready:available,retry,offline,issue:voiceError}}>
+    <VoiceStatus.Provider value={{ready:available,retry,offline,issue:voiceError,languageTools}}>
     <ActivityContext.Provider value={{open:openActivity,cinema:gameUnlocked(game,'cinema')}}>
     <OpenTool.Provider value={showTool}>
     <div className="k-game" data-course={game.course} data-screen={page}>

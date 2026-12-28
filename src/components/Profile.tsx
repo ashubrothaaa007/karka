@@ -1,6 +1,8 @@
 import { levels, type Graphics } from '../services/graphics'
 import { useVoiceStatus } from './VoiceStatus'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { AccountContext, AccountPanel } from './Account'
+import { devicePractice } from '../services/voice'
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowLeft, ArrowRight, Check, ChevronDown, RotateCcw, Volume2, VolumeX, X } from 'lucide-react'
 import { defaultLevels, getSound, setSound, subscribeSound, type Channel } from '../audio/preferences'
 import { avatars, type Game, type Update } from '../services/game'
@@ -103,6 +105,7 @@ export function Profile({
   mode,
   changeLanguage,
 }: Props) {
+  const account = useContext(AccountContext)
   const { offline, issue } = useVoiceStatus()
   const [quality, setQuality] = useState(mode)
   const [intro, setIntro] = useState(first)
@@ -110,7 +113,7 @@ export function Profile({
   const [selection, setSelection] = useState<Course>()
   const course = selection ?? game.course
   const destination = destinations[course]
-  const [name, setName] = useState(first && game.name === 'Explorer' ? '' : game.name)
+  const [name, setName] = useState(first && game.name === 'Explorer' && !devicePractice ? '' : game.name)
   const [prefs, setPrefs] = useState(() => ({
     avatar: game.avatar,
     language: game.language,
@@ -234,6 +237,7 @@ export function Profile({
           <h1 id="kp-title" ref={title} tabIndex={-1}>
             {intro ? 'Hey! I’m Kili.' : first ? 'Hi, ' + validName + '!' : 'Your explorer'}
           </h1>
+          {!first && <AccountPanel />}
           {intro ? (
             <>
               <p>
@@ -241,11 +245,11 @@ export function Profile({
                   ? 'Your progress is right where you left it.'
                   : 'Ready to explore a new city and learn a language with me?'}
               </p>
-              {nameField}
+              {!devicePractice && nameField}
               <button className="kp-submit">
                 Let’s explore <ArrowRight />
               </button>
-              {returning ? (
+              {account || devicePractice ? <AccountPanel compact /> : returning ? (
                 <button className="kp-skip" type="button" onClick={() => submit(true)}>
                   Keep the name Explorer
                 </button>

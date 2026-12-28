@@ -14,7 +14,7 @@ import { storyPapers } from '../../supabase/functions/tea/story'
 import { Chest, Crystal, Table } from './QuestArt'
 import { Listen, useStudyAudio } from './StudyAudio'
 import { RecordingDuration } from './RecordingDuration'
-import { RetryVoice } from './VoiceStatus'
+import { RetryVoice, useLanguageTools } from './VoiceStatus'
 import '../styles/quest-arcade.css'
 
 type Props = { game: Game; id: 'magic' | 'glass' | 'detective'; onWin: (perfect: boolean) => void }
@@ -279,6 +279,7 @@ function SpeechGame({ game, round, next, magic }: Round & { magic: boolean }) {
 
 function Detective({ game, onWin }: Omit<Props, 'id'>) {
   const { course } = game
+  const tools = useLanguageTools() && game.live
   const field = useId()
   const paper = storyPapers(course)[3]!
   const [round, advance] = useState(0)
@@ -302,7 +303,7 @@ function Detective({ game, onWin }: Omit<Props, 'id'>) {
     ? rows.splice(0, l.native.split(/\s+/u).length).join(' ') : l.native)
 
   function upload() {
-    if (!consent || !game.live || source) return
+    if (!consent || !tools || source) return
     void run('Scanning the sample', async signal => {
       const file = await paperSample(course, paper)
       signal.throwIfAborted()
@@ -334,10 +335,10 @@ function Detective({ game, onWin }: Omit<Props, 'id'>) {
           <small>0{i+1}</small><strong lang={course === 'od' ? 'or' : course}>{line}</strong>
         </div>)}
       </div>
-      {!source && !scan && game.live && <>
+      {!source && !scan && tools && <>
         <label className="kq-consent"><input type="checkbox" checked={consent} disabled={busy || !!ticket}
           onChange={e => allow(e.target.checked)}/>
-          Send only this printed course sample to Sarvam for reading. Sarvam keeps documents and results for 45 days by default.</label>
+          Send only this printed course sample to Sarvam for reading. Sarvam may retain documents and results. Its stated default is 45 days.</label>
         <button className="kq-primary" disabled={busy || !consent} onClick={upload}>
           <ScanLine/>{ticket ? 'Check scan' : 'Scan document'}
         </button>
@@ -351,7 +352,7 @@ function Detective({ game, onWin }: Omit<Props, 'id'>) {
         <button className="kq-primary" disabled={!matches} onClick={() => read('scan')}>Confirm reviewed text</button>
       </>}
       {!source && <>
-        {!game.live && <small>Scanning unavailable. Solve the case with the printed sample.</small>}
+        {!tools && <small>Scanning unavailable. Solve the case with the printed sample.</small>}
         <button onClick={() => { cancel(); showError(''); edit(paperText(paper)); read('offline') }}>Use offline clues</button>
       </>}
       {source && <>
@@ -366,7 +367,7 @@ function Detective({ game, onWin }: Omit<Props, 'id'>) {
         </p>}
         {!right && <div className="kq-row">
           <Attempts errors={errors}/>
-          {game.live && !translated && <button disabled={busy} onClick={() => void run('Translating', async signal => {
+          {tools && !translated && <button disabled={busy} onClick={() => void run('Translating', async signal => {
             const meaning = await translate(lines[clue.row], course, 'toEnglish', signal)
             signal.throwIfAborted()
             explain(meaning)

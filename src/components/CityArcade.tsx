@@ -16,6 +16,7 @@ import { shuffle } from '../services/study'
 import { translate } from '../services/tools'
 import { Scene, Illustration } from './CityArcadeArt'
 import { useStudyAudio } from './StudyAudio'
+import { useLanguageTools } from './VoiceStatus'
 import '../styles/city-arcade.css'
 
 type Props = { game: Game; id: CityActivity; onWin: (perfect: boolean) => void }
@@ -236,6 +237,7 @@ const timeLimit = 15
 
 function Challenge({ game, id, film, onWin }: Props & { film?: Film }) {
   const { course, live } = game
+  const canTranslate = useLanguageTools() && live
   const locale = destinations[course].locale
   const rounds = useMemo(() => cityRounds(course, id).map(round => ({
     ...round, choices: shuffle(round.answers),
@@ -289,7 +291,7 @@ function Challenge({ game, id, film, onWin }: Props & { film?: Film }) {
   async function assist() {
     if (help || related || translation) return setHelp(!help)
     setHelp(true)
-    if (!live) {
+    if (!live || (id !== 'auto' && !canTranslate)) {
       if (id === 'auto') setRelated(rounds.filter(r => r !== round).map(r => r.turn!.reply))
       else setTranslation(round.example.native)
       return
@@ -401,7 +403,7 @@ function Challenge({ game, id, film, onWin }: Props & { film?: Film }) {
         <button className="ca-help" aria-expanded={help} disabled={pending} onClick={() => void assist()}>
           {id === 'auto' ? <BookOpen /> : <Languages />}
           {pending ? 'Looking up phrases…' : help ? 'Hide help' : id === 'auto' ? 'Find related phrases' :
-            live ? 'Translate with Kili' : 'See a course example'}
+            canTranslate ? 'Translate with Kili' : 'See a course example'}
         </button>
         {help && related?.map(line => <div className="ca-related" key={line.ml}>
           <strong lang={locale}>{line.ml}</strong><span>{line.en}</span>

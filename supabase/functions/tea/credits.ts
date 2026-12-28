@@ -9,7 +9,13 @@ export const speechMode = 'voice-v1'
 export const speechHeader = 'x-karka-metered-token'
 const speechActions = new Set(['health', 'assistance', 'transcribe', 'speak', 'tip',
   'reply', 'conversation', 'kiliStatus', 'kili', 'kiliEnd'])
-export function speechAction(action: string) { return speechActions.has(action) }
+// Language tools are a separate, versioned opt-in on both servers.
+export const languageToolsMode = 'translate-scan-v1'
+export const languageToolsHeader = 'x-karka-language-tools'
+const toolActions = new Set(['translate', 'upload', 'scan', 'study'])
+export function speechAction(action: string, tools = false) {
+  return speechActions.has(action) || (tools && toolActions.has(action))
+}
 const chatDeadline = Date.parse('2027-01-01T00:00:00+05:30')
 
 export function speechPricingCurrent() { return Date.now() < chatDeadline }

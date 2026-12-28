@@ -76,7 +76,7 @@ async function exercise(browser, origin, mobile) {
       const { action, text, target } = data
       assert(Object.hasOwn(calls, action), 'Unexpected API action')
       calls[action]++
-      if (action === 'health') return send({ ready: true })
+      if (action === 'health') return send({ ready: true, languageTools: true })
       if (action === 'translate') {
         if (target === 'ta') {
           const forward = data.direction === 'fromEnglish'
@@ -272,7 +272,7 @@ async function exercise(browser, origin, mobile) {
     else await file.setInputFiles({ name: 'sample.png', mimeType: 'image/png', buffer: fixture })
     await preview.waitFor()
     await invalid.waitFor({ state: 'detached' })
-    await tools.getByText(/Sarvam keeps documents and results for 45 days by default/).waitFor()
+    await tools.getByText(/Sarvam may retain documents and results\. Its stated default is 45 days\./).waitFor()
     assert(await button('Scan page').isDisabled())
     await fit(tools)
     await snap('consent')

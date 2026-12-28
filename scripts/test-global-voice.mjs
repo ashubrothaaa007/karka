@@ -54,7 +54,7 @@ await page.route('**/*',async route=>{
     const body=headers['content-type']==='audio/wav'?{action:'mic',target:headers['x-karka-target']}:req.postDataJSON()
     const send=(json,status=200)=>route.fulfill({json,status})
     assert.equal(headers['x-karka-client'],'lesson')
-    if(body.action==='health')return send({ready})
+    if(body.action==='health')return send({ready, languageTools:ready})
     if(body.action==='assistance')return send({dictate:false,embeddings:false,prism:false})
     if(body.action==='agent-status')return send({enabled:false})
     // This matrix simulates a fresh allowance for every independent scenario.

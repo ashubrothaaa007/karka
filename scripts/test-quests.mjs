@@ -105,7 +105,7 @@ async function walkthrough(browser, origin, mobile) {
       const action = body.action ?? type
       api.push(action)
       const send = json => route.fulfill({ json })
-      if (action === 'health') return send({ ready: !mobile })
+      if (action === 'health') return send({ ready: !mobile, languageTools: !mobile })
       if (action === 'assistance') return send({ dictate: !mobile, prism: false, embeddings: false })
       assert(!mobile, 'offline activity attempted ' + action)
       if (action === 'audio/x-wav' || action === 'audio/wav') {

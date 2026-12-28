@@ -29,7 +29,7 @@ const messages: Record<string, string> = {
   kili_coaching: 'Kili couldn’t provide a valid example in this language.',
   kili_tip: 'Kili’s coaching tip did not pass validation.',
   kili_daily_limit: 'All 3 Kili voice sessions used today. Try again after midnight IST or practise offline.',
-  kili_sign_in: 'Sign in through cloud saves to use Kili voice. Offline practice is still available.',
+  kili_sign_in: 'Sign in again to use Kili voice. Check your account in Settings. Offline practice is still available.',
   kili_session_expired: 'This Kili voice session has ended. Start another topic or practise offline.',
   kili_quota_unavailable: 'Couldn’t check Kili voice sessions. Try again or practise offline.',
   provider_failure: 'Sarvam couldn’t process this request. Try again or use course practice.',
@@ -85,7 +85,15 @@ export function recordingIssue(cause: unknown): string {
   return 'Recording failed. Check your microphone and retry, or type your reply.'
 }
 
+// This explicit fallback lasts only for this page. A fresh navigation runs
+// normal Auth again. Even a retry or the classic lesson cannot turn speech on.
+export let devicePractice: { owner?: string } | undefined
+export function startDevicePractice(owner?: string) {
+  devicePractice = { owner }
+}
+
 export async function postVoice(payload: object | Blob, signal: AbortSignal, target?: VoiceTarget, session?: KiliSession) {
+  if (devicePractice) throw Error(unavailable)
   const audio = payload instanceof Blob
   if (audio && !target) throw Error(messages.invalid_input)
   let response: Response
@@ -113,9 +121,16 @@ export async function postVoice(payload: object | Blob, signal: AbortSignal, tar
   return value
 }
 
-export async function voiceHealth(signal: AbortSignal) {
+export async function voiceHealth(signal: AbortSignal): Promise<{
+  ready: boolean
+  issue: string
+  languageTools?: true
+}> {
+  if (devicePractice) return { ready: false, issue: 'Offline practice. Sign in from Settings for voice.' }
   const result = await postVoice({ action: 'health' }, signal)
-  if (result.ready === true) return { ready: true, issue: '' }
+  if (result.ready === true) return result.languageTools === true
+    ? { ready: true, issue: '', languageTools: true }
+    : { ready: true, issue: '' }
   const issue = result.ready === false
     ? 'Voice is paused on this server. You can still type your replies.'
     : unavailable

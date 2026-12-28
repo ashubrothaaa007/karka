@@ -557,13 +557,52 @@ export function upgradeGame(data: unknown): Game | null {
   }
   return migrated
 }
-export function readGame(): { game: Game; returning: boolean } {
+// Authenticated profiles never fall back to another player's browser save.
+// Existing device progress stays in its original slot until someone chooses
+// to copy it. Signing in never uploads a copy to the cloud.
+const profileSlot = (owner?: string) => owner ? slot + ':user:' + owner : slot
+const claimed = slot + ':imported'
+
+// A device save already claimed for import must never be opened or replaced
+// from the fallback screen. The separate practice slot cannot match a user UUID.
+export function offlineOwner() {
+  try { if (localStorage.getItem(claimed) === null) return undefined } catch { /* Reserve a separate slot. */ }
+  return 'device-practice'
+}
+
+export function deviceSaveAvailable(owner: string) {
   try {
-    const data = upgradeGame(JSON.parse(localStorage.getItem(slot) ?? 'null'))
+    const target = profileSlot(owner)
+    if (!owner || localStorage.getItem(target) !== null) return false
+    const reserved = localStorage.getItem(claimed)
+    if (reserved !== null && reserved !== target) return false
+    return readGame().returning
+  } catch { return false }
+}
+
+export function copyDeviceSave(owner: string) {
+  if (!deviceSaveAvailable(owner)) return false
+  try {
+    const raw = localStorage.getItem(slot)
+    if (!raw || !upgradeGame(JSON.parse(raw))) return false
+    // Reserve before copying. If the larger write fails, only this account
+    // may retry. Older, unscoped claim markers remain closed to everyone.
+    const target = profileSlot(owner)
+    localStorage.setItem(claimed, target)
+    if (localStorage.getItem(claimed) !== target || localStorage.getItem(target) !== null) return false
+    localStorage.setItem(target, raw)
+    return localStorage.getItem(target) === raw
+  } catch { return false }
+}
+
+export function readGame(owner?: string): { game: Game; returning: boolean } {
+  try {
+    const data = upgradeGame(JSON.parse(localStorage.getItem(profileSlot(owner)) ?? 'null'))
     if (data) return { game: data, returning: true }
   } catch {
     /* Private storage may be unavailable. */
   }
+  if (owner) return { game: followCityStory(newGame()), returning: false }
   const old = readProgress()
   const game = newGame()
   game.language = old.language
@@ -582,20 +621,21 @@ export function readGame(): { game: Game; returning: boolean } {
 export async function prepareSavedCourse(
   load: (course: Course) => Promise<void>,
   preparing?: (game: Game) => void,
+  owner?: string,
 ) {
-  let snapshot = readGame()
+  let snapshot = readGame(owner)
   for (;;) {
     const { game } = snapshot
     preparing?.(game)
     await load(game.course)
-    snapshot = readGame()
+    snapshot = readGame(owner)
     if (snapshot.game.course === game.course) return snapshot
   }
 }
 
-export function saveGame(game: Game) {
+export function saveGame(game: Game, owner?: string) {
   try {
-    localStorage.setItem(slot, JSON.stringify(game))
+    localStorage.setItem(profileSlot(owner), JSON.stringify(game))
     return true
   } catch {
     return false

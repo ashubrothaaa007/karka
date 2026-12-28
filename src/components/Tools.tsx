@@ -16,6 +16,7 @@ import { inStory, routeFor, routeMissions, type Line } from '../data/missions'
 import { loadCourse } from '../data/loadCourse'
 import { relatedPhrases } from '../services/assistance'
 import { storyPapers } from '../../supabase/functions/tea/story'
+import { useLanguageTools, useVoiceStatus } from './VoiceStatus'
 import '../styles/tools.css'
 
 type Props = {game:Game;update:Update;request:ToolRequest;close:()=>void}
@@ -88,8 +89,18 @@ function useTask() {
   return {run, stop, busy:!!busy, status}
 }
 
+function ToolPause({name}: {name: string}) {
+  const {ready, retry} = useVoiceStatus()
+  if (ready === null) return <p role="status">Checking {name.toLowerCase()}…</p>
+  return <div className="ku-row">
+    <small role="status">{name} is paused. {ready ? 'This server has not enabled it.' : 'Check your connection or retry voice practice.'} Saved phrases are still available.</small>
+    <button type="button" onClick={()=>void retry()}>Check again</button>
+  </div>
+}
+
 function Translator({ctx,seed,coaching=false}: {ctx:Context;seed?:string;coaching?:boolean}) {
   const {target} = ctx
+  const enabled = useLanguageTools()
   const [value,set] = useState(seed ?? '')
   const [english,flip] = useState(!seed)
   const [result,show] = useState<{entry:SavedPhrase;gloss?:string}>()
@@ -104,6 +115,7 @@ function Translator({ctx,seed,coaching=false}: {ctx:Context;seed?:string;coachin
     show(undefined)
   }
   const submit = () => run('Translating…',async signal=>{
+    if (!enabled) return
     const text=value.trim()
     const translated=await translate(text,target,english?'fromEnglish':'toEnglish',signal)
     const native=english?translated:text
@@ -123,7 +135,7 @@ function Translator({ctx,seed,coaching=false}: {ctx:Context;seed?:string;coachin
     <textarea lang={source} value={value} aria-label="Text to translate" maxLength={sourceLimit}
       placeholder={'Write in '+(english?'English':name)+'…'} onChange={e=>change(e.target.value)}/>
     <div className="ku-row">
-      <button className="ku-cta" disabled={import.meta.env.KARKA_SPEECH_ONLY || busy || !valid || !!result} onClick={submit}>Translate</button>
+      <button className="ku-cta" disabled={!enabled || busy || !valid || !!result} onClick={submit}>Translate</button>
       <small>{value.length} / {sourceLimit}</small>
       {value.trim() && !valid && <small>Use {english?'English':name+' script'} and plain text.</small>}
     </div>
@@ -134,9 +146,9 @@ function Translator({ctx,seed,coaching=false}: {ctx:Context;seed?:string;coachin
       {!english && <details><summary>Hear English translation</summary>
         <AudioLines target="en" text={result.entry.meaning}/></details>}
     </>}
-    <small>{import.meta.env.KARKA_SPEECH_ONLY
-      ? 'Machine translation is paused. You can still practise the course phrases.'
-      : 'Mayura machine translation can miss context. Check names, prices and directions.'}</small>
+    {enabled
+      ? <small>Translate sends your text to Sarvam and uses credits. Mayura can miss context. Check names, prices and directions.</small>
+      : <ToolPause name="Machine translation"/>}
   </section>
 }
 
@@ -243,7 +255,7 @@ function Scanner({ctx}: {ctx:Context}) {
       {!notice && <>
         <label className="ku-consent">
           <input type="checkbox" checked={consent} onChange={e=>allow(e.target.checked)} disabled={busy || !!ticket}/>
-          <span>Send this page to Sarvam for reading and learning. Sarvam keeps documents and results for 45 days by default.
+          <span>Send this page to Sarvam for reading and learning. Scanning, translation and lessons use credits. Sarvam may retain documents and results. Its stated default is 45 days.
           KARKA saves only phrases you choose. Remove personal details and embedded metadata, including photo location, first.</span>
         </label>
         <button className="ku-cta" disabled={!consent || busy} onClick={scan}>{ticket?'Check scan':'Scan page'}</button>
@@ -311,6 +323,7 @@ function Paper({ctx,mission,step,paperLine}: {ctx:Context;mission:number;step:nu
   const [consent,allow]=useState(false)
   const [ticket,remember]=useState('')
   const [text,setText]=useState('')
+  const enabled = useLanguageTools()
   const [scanInfo,setScanInfo]=useState('')
   const [source,select]=useState<'authored'|'reviewed'>()
   const [line,focus]=useState(paperLine ?? (mission===4 ? step : mission===0 ? Math.min(1,step) : paper.focus))
@@ -321,7 +334,7 @@ function Paper({ctx,mission,step,paperLine}: {ctx:Context;mission:number;step:nu
   const matches=matchesPaper(text,paper)
   const order=mission===0 ? game.adventure?.order : undefined
   const scan=()=>run('Reading the printed page…',async signal=>{
-    if (!consent) return
+    if (!enabled || !consent) return
     const image=await paperSample(target,paper)
     signal.throwIfAborted()
     const result=await readPage(image,target,signal,remember,ticket)
@@ -343,10 +356,11 @@ function Paper({ctx,mission,step,paperLine}: {ctx:Context;mission:number;step:nu
     </div>
     <small>Printed course sample · Tap a line to highlight it.</small>
     {order && <p>From your earlier conversation · {order.quantity} × {order.item} · {order.sugar} · {order.extra}</p>}
-    {!source && !scanInfo && <>
+    {!source && !scanInfo && !enabled && <ToolPause name="Page scanning"/>}
+    {!source && !scanInfo && enabled && <>
       <label className="ku-consent">
         <input type="checkbox" checked={consent} disabled={busy || !!ticket} onChange={e=>allow(e.target.checked)}/>
-        <span>Send only this sample to Sarvam for reading. Sarvam keeps documents and results for 45 days by default.</span>
+        <span>Send only this sample to Sarvam for reading. Scanning and translation use credits. Sarvam may retain documents and results. Its stated default is 45 days.</span>
       </label>
       <div className="ku-row">
         <button className="ku-cta" disabled={!consent || busy} onClick={scan}>
@@ -371,7 +385,7 @@ function Paper({ctx,mission,step,paperLine}: {ctx:Context;mission:number;step:nu
         <i>{selected.roman}</i>
         <p>Course meaning · {selected.meaning}</p>
         <AudioLines key={line} live={game.live} target={target} text={selected.native}/>
-        <button disabled={busy || !!translation} onClick={()=>run('Translating…',async signal=>{
+        <button disabled={!enabled || busy || !!translation} onClick={()=>run('Translating…',async signal=>{
           const meaning=await translate(selected.native,target,'toEnglish',signal)
           signal.throwIfAborted()
           show(meaning)
@@ -379,7 +393,7 @@ function Paper({ctx,mission,step,paperLine}: {ctx:Context;mission:number;step:nu
         {translation && <p role="status">Machine translation · {translation}</p>}
       </article>
       <p className="ku-quiz">{selected.question ?? paper.question} Keep it in mind for your reply.</p>
-      {source==='reviewed' && !study && <button disabled={busy} onClick={()=>run('Checking vocabulary…',async signal=>{
+      {source==='reviewed' && !study && <button disabled={!enabled || busy} onClick={()=>run('Checking vocabulary…',async signal=>{
         const reviewed=text.trim()
         const meaning=await translate(reviewed,target,'toEnglish',signal)
         signal.throwIfAborted()
@@ -422,6 +436,7 @@ function ConversationHelp({ctx,request,close}: {ctx:Context;request:ToolRequest;
 }
 
 export default function Tools({game,update,request,close}: Props) {
+  const languageTools = useLanguageTools()
   const ref=useRef<HTMLDialogElement>(null)
   const [tab,select]=useState(request.tab)
   const [target,language]=useState(game.course)
@@ -458,9 +473,7 @@ export default function Tools({game,update,request,close}: Props) {
         </select>
       </label>
       {tab===0 ? <Translator ctx={ctx} seed={target===game.course ? request.seed : undefined}/> : tab===1 ?
-        (import.meta.env.KARKA_SPEECH_ONLY
-          ? <p role="status">Page scanning is paused. Your saved phrases are still available.</p>
-          : <Scanner ctx={ctx}/>) : <section>
+        (languageTools ? <Scanner ctx={ctx}/> : <ToolPause name="Page scanning"/>) : <section>
           <Diary target={target}/>
           <h3>{destinations[target].name} · {list.length} / 80</h3>
           <CoursePhrases ctx={ctx}/>

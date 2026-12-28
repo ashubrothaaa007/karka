@@ -1,8 +1,11 @@
 import { checkRateLimit } from '@vercel/firewall'
 import { paidLessonsReleased } from '../supabase/functions/tea/release.ts'
-import { speechAction, speechHeader, speechMode, speechPricingCurrent } from '../supabase/functions/tea/credits.ts'
+import {
+  languageToolsHeader, languageToolsMode, speechAction, speechHeader, speechMode, speechPricingCurrent,
+} from '../supabase/functions/tea/credits.ts'
 import { parseKili, validKili } from '../supabase/functions/tea/kili.ts'
 import { checkKili, type GuestCheck } from './_lib/kiliQuota.ts'
+import { isPublishable, supabaseUrl } from './_lib/supabaseTarget.ts'
 import {
   documentTypes, maxDocumentBytes, parseScan, parseStudy, parseTranslation, sourceLimit, plainText, nativeText,
   hasUtterance, isText, isVoiceTarget, maxBytes, parseAnswer, parseAssessment, wrongScript, type VoiceTarget,
@@ -101,11 +104,36 @@ function edgeError(status: number, action: string) {
 }
 
 type Local = { origin: string; endpoint: string; token: string; guestCheck: GuestCheck }
+// A visible email screen and a browser's cached session do not establish
+// identity at the gateway. Check each tool request, including document polls,
+// with this deployment's Auth server. Never send files or lesson data to Auth.
+async function verifyToolAccount(authorization: string | null, base: string, publishable: string, signal: AbortSignal) {
+  if (!authorization || !/^Bearer [A-Za-z0-9_.-]{20,8192}$/.test(authorization)) return fail(401, 'kili_sign_in')
+  const response = await fetch(base + '/auth/v1/user', {
+    method: 'GET', redirect: 'error', cache: 'no-store', credentials: 'omit',
+    headers: { authorization, apikey: publishable },
+    signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]),
+  })
+  if (response.status === 401 || response.status === 403) return fail(401, 'kili_sign_in')
+  if (response.status !== 200 || response.redirected) return fail(503, 'unavailable')
+  const user = await response.json()
+  if (user?.is_anonymous !== false || typeof user.id !== 'string'
+    || !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(user.id)
+    || typeof user.email !== 'string' || !user.email.trim()
+    || typeof user.email_confirmed_at !== 'string' || !Number.isFinite(Date.parse(user.email_confirmed_at)))
+    return fail(401, 'kili_sign_in')
+}
+
 async function handle(req: Request, local?: Local) {
   if (req.method !== 'POST') return fail(405, 'method')
   const url = new URL(req.url)
   const speech = process.env.KARKA_LESSON_MODE === speechMode
     && (!!local || process.env.VERCEL_ENV === 'production')
+  const ref = process.env.KARKA_SUPABASE_PROJECT_REF
+  const authBase = supabaseUrl(ref, local?.origin)
+  const publishable = process.env.KARKA_AGENT_PUBLISHABLE_KEY
+  const tools = speech && process.env.KARKA_LANGUAGE_TOOLS === languageToolsMode
+    && !!authBase && isPublishable(publishable)
   const offline = !local && !paidLessonsReleased && !speech
   const origin = offline ? url.origin : local?.origin ?? process.env.KARKA_APP_ORIGIN
   if (!origin || (!local && !origin.startsWith('https://'))) return fail(503, 'unavailable')
@@ -128,7 +156,6 @@ async function handle(req: Request, local?: Local) {
       return fail(503, 'budget_blocked')
     } catch { return fail(400, 'invalid_input') }
   }
-  const ref = process.env.KARKA_SUPABASE_PROJECT_REF
   const token = local?.token ?? (speech ? process.env.KARKA_LESSON_GATEWAY_TOKEN : process.env.KARKA_GATEWAY_TOKEN)
   // In development the firewall SDK can skip its check. Never use that mode here.
   if (!token || !/^[A-Za-z0-9_-]{43,128}$/.test(token)
@@ -171,7 +198,7 @@ async function handle(req: Request, local?: Local) {
     }
     if (!isVoiceTarget(target) && !(target === 'en' && action === 'speak' && payload.mission === undefined))
       return fail(400, 'invalid_input')
-    if (speech && !speechAction(action)) return fail(503, 'budget_blocked')
+    if (speech && !speechAction(action, tools)) return fail(503, 'budget_blocked')
     if (speech && !speechPricingCurrent() && !['health', 'assistance', 'kiliStatus', 'kiliEnd'].includes(action))
       return fail(503, 'budget_blocked')
     if (action === 'reply' && target !== 'ml') return fail(400, 'invalid_input')
@@ -206,6 +233,13 @@ async function handle(req: Request, local?: Local) {
       if (limit.error || limit.rateLimited !== false) return fail(503, 'unavailable')
     }
     signal.throwIfAborted()
+    // The allowlist above admitted this action only with tools enabled.
+    // A translation within a Kili session must also pass the usual quota gate.
+    if (tools && !speechAction(action)) {
+      const denied = await verifyToolAccount(req.headers.get('authorization'), authBase, publishable, signal)
+      if (denied) return denied
+      signal.throwIfAborted()
+    }
     const admission = await checkKili(req.headers, action, target, payload, signal, process.env, local?.guestCheck)
     if (admission instanceof Response) return admission
     remaining = admission
@@ -213,6 +247,7 @@ async function handle(req: Request, local?: Local) {
     const response = await fetch(local?.endpoint ?? 'https://' + ref + '.supabase.co/functions/v1/tea', {
       method: 'POST', signal, body, redirect: 'error', cache: 'no-store',
       headers: { 'content-type': type, [speech ? speechHeader : 'x-karka-token']: token,
+        ...(tools ? { [languageToolsHeader]: languageToolsMode } : {}),
         ...(diary ? { 'x-karka-purpose': 'diary' } : {}),
         ...(upload || diary ? { 'x-karka-consent': 'yes' } : {}),
         ...((upload || diary || type === 'audio/wav') && req.headers.has('x-karka-target') ? { 'x-karka-target': target } : {}) },
@@ -244,7 +279,8 @@ async function handle(req: Request, local?: Local) {
       if (speech && action === 'health') {
         // A pre-budget Edge can claim ready but cannot speak this protocol.
         const ready = data?.protocol === speechMode && data.ready === true && speechPricingCurrent()
-        return Response.json({ ready }, { headers: noStore })
+        const languageTools = ready && tools && data.languageTools === true
+        return Response.json(languageTools ? { ready, languageTools } : { ready }, { headers: noStore })
       }
       const clean = result(action, data, target, payload)
       const headers = new Headers(noStore)

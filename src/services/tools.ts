@@ -4,7 +4,7 @@ import { missionsFor } from '../data/missions'
 import { storyMission, type StoryPaper } from '../../supabase/functions/tea/story'
 import { vocabularyFor } from '../data/vocabulary'
 import type { KiliSession } from './kiliSession'
-import { postVoice } from './voice'
+import { devicePractice, postVoice } from './voice'
 import {
   nativeText, parseTranslation, parseScan, parseStudy, sourceLimit, plainText,
   documentTypes, maxDocumentBytes, type TranslationDirection,
@@ -21,14 +21,26 @@ export function validFile(file: Blob) {
 }
 
 async function call(target: Course, body: Blob | object, signal: AbortSignal) {
+  if (devicePractice) throw Error(unavailable)
   const file = body instanceof Blob
+  const headers: Record<string,string> = {
+    'x-karka-client':'lesson',
+    'content-type': file ? body.type : 'application/json',
+    ...(file ? { 'x-karka-target':target, 'x-karka-consent':'yes' } : {}),
+  }
+  // Refresh through the existing account client. The gateway verifies the
+  // bearer independently. Standalone offline fixtures have no Auth client.
+  if (import.meta.env.VITE_SUPABASE_SYNC_ENABLED === 'true') {
+    const { client } = await import('./cloud')
+    const { data, error } = await client.auth.getSession()
+    const session = data.session
+    if (error || !session?.access_token || session.user.is_anonymous
+      || !session.user.email || !session.user.email_confirmed_at) throw Error(unavailable)
+    headers.authorization = 'Bearer ' + session.access_token
+  }
+  signal.throwIfAborted()
   const response = await fetch('/api/tea', {
-    method:'POST', redirect:'error', cache:'no-store',
-    headers:{
-      'x-karka-client':'lesson',
-      'content-type': file ? body.type : 'application/json',
-      ...(file ? { 'x-karka-target':target, 'x-karka-consent':'yes' } : {}),
-    },
+    method:'POST', redirect:'error', cache:'no-store', credentials:'omit', mode:'same-origin', headers,
     body: file ? body : JSON.stringify({ ...body, target }),
     signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
   }).catch(() => {throw Error(unavailable)})

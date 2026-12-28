@@ -44,7 +44,7 @@ for (const file of [...source, ...dist]) {
     || /\b(?:KARKA_LESSON_API_KEY|KARKA_LESSON_GATEWAY_TOKEN|SARVAM_API_KEY|KARKA_AGENT_API_KEY|KARKA_BUDGET_SERVICE_KEY|KARKA_GATEWAY_TOKEN|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY)\s*[:=]\s*["']?[\w-]{20,}/.test(text)
     || secrets.some(secret => text.includes(secret))) report(file, 'possible credential')
   if (!client) continue
-  if (/KARKA_LESSON_API_KEY|KARKA_LESSON_GATEWAY_TOKEN|SARVAM_API_KEY|KARKA_AGENT_API_KEY|KARKA_BUDGET_SERVICE_KEY|KARKA_GATEWAY_TOKEN|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY|x-karka-metered-token|x-karka-token|api\.sarvam\.ai|@vercel\/firewall/.test(text)) {
+  if (/KARKA_LESSON_API_KEY|KARKA_LESSON_GATEWAY_TOKEN|SARVAM_API_KEY|KARKA_AGENT_API_KEY|KARKA_BUDGET_SERVICE_KEY|KARKA_GATEWAY_TOKEN|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY|KARKA_LANGUAGE_TOOLS|x-karka-language-tools|x-karka-metered-token|x-karka-token|api\.sarvam\.ai|@vercel\/firewall/.test(text)) {
     report(file, 'server-only detail in client')
   }
   if (!built && [...text.matchAll(/\bVITE_[A-Z0-9_]+/g)].some(match => !publicKeys.has(match[0]))) report(file, 'unreviewed public configuration')

@@ -64,6 +64,9 @@
 !src/world/districts.ts
 !src/world/surfaces.ts
 !src/services/graphics.ts
+!src/components/Account.tsx
+!src/components/AccountGate.tsx
+!src/styles/account.css
 !src/components/Art.tsx
 !src/components/Atlas.tsx
 !src/components/CloudSave.tsx

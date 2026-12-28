@@ -8,12 +8,17 @@ const entry = `
   import { createRoot } from 'react-dom/client'
   import KiliTalk from '/src/components/KiliTalk.tsx'
   import Tools from '/src/components/Tools.tsx'
+  import { VoiceStatus } from '/src/components/VoiceStatus.tsx'
   import { newGame } from '/src/services/game.ts'
   const root = createRoot(document.querySelector('main'))
   const game = { ...newGame(), course:'ta', live:true }
   const ignore = () => {}
-  window.openTools = () => root.render(h(Tools, {game, update:ignore, request:{tab:0}, close:ignore}))
-  root.render(h(KiliTalk, {game, onWin:ignore, onClose:ignore}))
+  const render = (child, languageTools) => root.render(h(VoiceStatus.Provider, {
+    value: {ready:true, issue:'', offline:ignore, retry:async()=>true, languageTools}
+  }, child))
+  window.openTools = enabled => render(h(Tools, {game, update:ignore, request:{tab:0}, close:ignore}),enabled)
+  window.openTalk = enabled => render(h(KiliTalk, {game, onWin:ignore, onClose:ignore}),enabled)
+  window.openTalk()
 `
 const result = await build({
   envDir:false, envPrefix:'KARKA_TEST_PUBLIC_ONLY_', logLevel:'error',
@@ -85,6 +90,8 @@ try {
   await button('Translate').click()
   await page.locator('.kt-english').first().waitFor()
   assert.equal(await button('Check with Mayura').count(),0)
+  await page.evaluate(()=>window.openTalk(true))
+  await button('Check with Mayura').waitFor()
   await button('Continue offline').click()
   assert.equal(await consent.isChecked(),false)
   await page.evaluate(()=>window.openTools())
@@ -93,7 +100,19 @@ try {
   await button('Scan & Learn').click()
   await page.getByText(/Page scanning is paused/).waitFor()
   assert.equal(await page.locator('input[type=file]').count(),0)
+  // The same signed-in user gets these controls only after the metered capability.
+  await page.evaluate(()=>window.openTools(true))
+  await button('Choose file').waitFor()
+  assert.equal(await page.locator('input[type=file]').count(),2)
+  await button('Try sample menu').click()
+  await button('Scan page').waitFor()
+  assert(await button('Scan page').isDisabled())
+  await page.getByLabel(/Send this page to Sarvam/).check()
+  assert(await button('Scan page').isEnabled())
+  await button('Instant Translate').click()
+  await page.getByLabel('Text to translate').fill('hello')
+  assert(await button('Translate').isEnabled())
   assert.deepEqual(await page.evaluate(()=>window.requests),['/api/tea'])
   assert.equal(unexpected,0)
-  console.log('PASS hosted sign-in fixture, status only, consent off by default, English guide, no agent, Mayura or upload')
+  console.log('PASS hosted sign-in fixture, status only, consent off by default, English guide, capability-gated Mayura and upload, no paid requests')
 } finally { await browser.close() }

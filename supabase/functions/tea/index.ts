@@ -11,6 +11,7 @@ Deno.serve(Deno.env.get('KARKA_LESSON_MODE') === speechMode ? createSpeechHandle
   ...budget,
   KARKA_LESSON_GATEWAY_TOKEN: Deno.env.get('KARKA_LESSON_GATEWAY_TOKEN'),
   KARKA_LESSON_API_KEY: Deno.env.get('KARKA_LESSON_API_KEY'),
+  KARKA_LANGUAGE_TOOLS: Deno.env.get('KARKA_LANGUAGE_TOOLS'),
 }) : createHandler({
   apiKey: paidLessonsReleased && ledgerConfigured(budget) ? Deno.env.get('SARVAM_API_KEY') : undefined,
   reserve: creditLedger(budget),

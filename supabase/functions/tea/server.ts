@@ -13,9 +13,20 @@ import { languages } from './languages.ts'
 import { regionalTutor, sarvamLanguage, speakers } from './speech.ts'
 import { documentForm, issueTicket, makeStudy, readDocument, readTicket, studyPrompt } from './documents.ts'
 
-import { admitLesson, speechAction, speechHeader, speechMode, speechPricingCurrent, type Reserve } from './credits.ts'
+import {
+  admitLesson, languageToolsHeader, languageToolsMode, speechAction, speechHeader,
+  speechMode, speechPricingCurrent, type Reserve,
+} from './credits.ts'
 
-type Options = { speechProbe?: (signal: AbortSignal) => Promise<boolean>; reserve?: Reserve; apiKey?: string; gatewayToken?: string; request?: typeof fetch; features?: Partial<Assistance> }
+type Options = {
+  speechProbe?: (signal: AbortSignal) => Promise<boolean>
+  languageTools?: boolean
+  reserve?: Reserve
+  apiKey?: string
+  gatewayToken?: string
+  request?: typeof fetch
+  features?: Partial<Assistance>
+}
 class Failure extends Error {
   constructor(readonly status: number, code: string) { super(code) }
 }
@@ -257,7 +268,9 @@ function learnerExample(answer: ReturnType<typeof parseAssessment>, turn: Turn, 
   }
 }
 
-export function createHandler({ apiKey, gatewayToken, request = fetch, features, reserve, speechProbe }: Options) {
+export function createHandler({
+  apiKey, gatewayToken, request = fetch, features, reserve, speechProbe, languageTools,
+}: Options) {
   const flags = {
     prism: features?.prism === true, embeddings: features?.embeddings === true, dictate: features?.dictate === true,
   }
@@ -312,7 +325,10 @@ export function createHandler({ apiKey, gatewayToken, request = fetch, features,
 
       requireInput(!req.headers.has('content-encoding'))
       const type = req.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
-      if (speechProbe && type !== 'application/json' && type !== 'audio/wav')
+      // The gateway sets this version itself after validating its own opt-in.
+      const tools = languageTools === true && req.headers.get(languageToolsHeader) === languageToolsMode
+      if (speechProbe && type !== 'application/json' && type !== 'audio/wav'
+        && !(tools && type && documentTypes.includes(type)))
         return json({ error: 'budget_blocked' }, 503)
       if (type === diaryType) {
         requireInput(isVoiceTarget(req.headers.get('x-karka-target'))
@@ -369,7 +385,7 @@ export function createHandler({ apiKey, gatewayToken, request = fetch, features,
       try { body = JSON.parse(new TextDecoder().decode(raw)) } catch { return json({ error: 'invalid_input' }, 400) }
       requireInput(body && typeof body === 'object')
       const target: unknown = body.target === undefined ? 'ml' : body.target
-      if (speechProbe && !speechAction(body.action)) return json({ error: 'budget_blocked' }, 503)
+      if (speechProbe && !speechAction(body.action, tools)) return json({ error: 'budget_blocked' }, 503)
       if (body.action === 'speak') {
         requireInput(isVoiceTarget(target) || (target === 'en' && body.mission === undefined))
         requireInput(plainText(body.text, 260) && nativeText(body.text, target))
@@ -385,9 +401,11 @@ export function createHandler({ apiKey, gatewayToken, request = fetch, features,
       }
 
       requireInput(isVoiceTarget(target))
-      if (body.action === 'health') return json(speechProbe
-        ? { protocol: speechMode, ready: await speechProbe(req.signal) }
-        : { ready: true })
+      if (body.action === 'health') {
+        if (!speechProbe) return json({ ready: true })
+        const ready = await speechProbe(req.signal)
+        return json({ protocol: speechMode, ready, ...(ready && tools ? { languageTools: true } : {}) })
+      }
       if (body.action === 'assistance') return json(flags)
       if (body.action === 'retryHint' || body.action === 'relatedPhrases') {
         requireInput(isVoiceTarget(body.target) && validLocation(body))

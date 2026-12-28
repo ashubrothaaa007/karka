@@ -99,7 +99,7 @@ async function exercise(course,mobile) {
     const action = body.action ?? type
     calls.push(action)
     if (action==='health' && interruptHealth) return route.abort()
-    if (action==='health') return !server && !matrix ? route.continue() : send({ready:!matrix})
+    if (action==='health') return !server && !matrix ? route.continue() : send({ready:!matrix,languageTools:!matrix})
     if (matrix && action==='assistance') return send({prism:false,embeddings:false,dictate:false})
     if (matrix) {errors.push('Unexpected call '+action);return route.abort()}
     if (action==='speak') return send({audio:wave.toString('base64')})

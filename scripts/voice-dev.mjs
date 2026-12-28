@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { mkdirSync } from 'node:fs'
 import { Readable } from 'node:stream'
 import { setTimeout as delay } from 'node:timers/promises'
-import { ledgerConfigured, speechHeader, speechMode } from '../supabase/functions/tea/credits.ts'
+import { languageToolsMode, ledgerConfigured, speechHeader, speechMode } from '../supabase/functions/tea/credits.ts'
 import { voiceAgentsReleased } from '../supabase/functions/tea/release.ts'
 import { localTea } from '../api/tea.ts'
 import { createGuestQuota } from './guest-quota.ts'
@@ -32,6 +32,8 @@ function launch() {
   const child = spawn('docker', [
     'run', '--rm', '-i', '--name', container, '-p', '127.0.0.1:' + edgePort + ':9000',
     '--env', 'KARKA_LESSON_MODE=' + speechMode,
+    ...(process.env.KARKA_LANGUAGE_TOOLS === languageToolsMode
+      ? ['--env', 'KARKA_LANGUAGE_TOOLS=' + languageToolsMode] : []),
     '--mount', 'type=bind,source=' + resolve('supabase/functions/tea') + ',target=/tea,readonly',
     '--entrypoint', '/bin/sh', 'supabase/edge-runtime:v1.82.0', '-c',
     'read -r KARKA_LESSON_API_KEY && read -r KARKA_LESSON_GATEWAY_TOKEN && read -r KARKA_BUDGET_PROJECT_REF && read -r KARKA_BUDGET_SERVICE_KEY && export KARKA_LESSON_API_KEY KARKA_LESSON_GATEWAY_TOKEN KARKA_BUDGET_PROJECT_REF KARKA_BUDGET_SERVICE_KEY && exec edge-runtime start --main-service /tea',

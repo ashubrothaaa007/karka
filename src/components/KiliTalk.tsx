@@ -12,7 +12,7 @@ import { type Game } from '../services/game'
 import { askKili, speechEnvelope } from '../services/kili'
 import { dailyLimit, kiliStatus, newKiliSession, type KiliSession } from '../services/kiliSession'
 import { capture } from '../services/recording'
-import { RetryVoice, useVoiceStatus } from './VoiceStatus'
+import { RetryVoice, useLanguageTools, useVoiceStatus } from './VoiceStatus'
 import VoiceAgentCall from './VoiceAgentCall'
 import { RecordingDuration } from './RecordingDuration'
 import { translate as mayura } from '../services/tools'
@@ -40,6 +40,7 @@ export default function KiliTalk({ game, onClose, onWin }: Props) {
   const { name, city } = destinations[course]
   const [mode, choose] = useState<KiliMode>()
   const { retry } = useVoiceStatus()
+  const languageTools = useLanguageTools()
   const [consented, connect] = useState(false)
   const session = useRef<KiliSession | undefined>(undefined)
   const [quota, setQuota] = useState<Awaited<ReturnType<typeof kiliStatus>>>()
@@ -145,7 +146,7 @@ export default function KiliTalk({ game, onClose, onWin }: Props) {
     setTranslation('')
   }
   async function checkTranslation() {
-    if (import.meta.env.KARKA_SPEECH_ONLY || !online || !prompt || !mode || translating.current || translation) return
+    if (!languageTools || !online || !prompt || !mode || translating.current || translation) return
     const request = new AbortController()
     translating.current = request
     setChecking(true)
@@ -471,7 +472,7 @@ export default function KiliTalk({ game, onClose, onWin }: Props) {
           <strong lang={course}>{prompt.native}</strong>
           {(game.difficulty!=='Immersive' || meaning) && <p>{prompt.roman}</p>}
           {meaning && <p className="kt-english">{prompt.en}</p>}
-          {meaning && online && !import.meta.env.KARKA_SPEECH_ONLY && (translation ? <p className="kt-english">Mayura · {translation}</p> :
+          {meaning && online && languageTools && (translation ? <p className="kt-english">Mayura · {translation}</p> :
             <button disabled={busy || checking} onClick={checkTranslation}>{checking?'Translating…':'Check with Mayura'}</button>)}
         </div>
         <div className="kt-row">

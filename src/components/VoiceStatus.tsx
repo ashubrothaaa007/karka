@@ -3,6 +3,7 @@ import { RotateCcw } from 'lucide-react'
 
 type Status = {
   ready: boolean | null
+  languageTools?: boolean
   retry: () => Promise<boolean>
   offline: () => void
   issue: string
@@ -12,6 +13,13 @@ export const VoiceStatus = createContext<Status>({
   ready: false, retry: async () => false, offline: () => {}, issue: '',
 })
 export const useVoiceStatus = () => useContext(VoiceStatus)
+
+// A speech deployment releases language tools only when both servers opt in.
+// Offline practice always wins, including in standalone builds.
+export function useLanguageTools() {
+  const { ready, languageTools } = useVoiceStatus()
+  return ready === true && languageTools === true
+}
 
 const preference = 'karka:voice:offline'
 export function prefersOffline() {
