@@ -1,7 +1,7 @@
 import { checkRateLimit } from '@vercel/firewall'
 import { paidLessonsReleased } from '../supabase/functions/tea/release.ts'
 import {
-  languageToolsHeader, languageToolsMode, speechAction, speechHeader, speechMode, speechPricingCurrent,
+  assistanceHeader, assistanceMode, languageToolsHeader, languageToolsMode, speechAction, speechHeader, speechMode, speechPricingCurrent,
 } from '../supabase/functions/tea/credits.ts'
 import { parseKili, validKili } from '../supabase/functions/tea/kili.ts'
 import { checkKili, type GuestCheck } from './_lib/kiliQuota.ts'
@@ -134,6 +134,7 @@ async function handle(req: Request, local?: Local) {
   const publishable = process.env.KARKA_AGENT_PUBLISHABLE_KEY
   const tools = speech && process.env.KARKA_LANGUAGE_TOOLS === languageToolsMode
     && !!authBase && isPublishable(publishable)
+  const assist = tools && process.env.KARKA_ASSISTANCE_MODE === assistanceMode && speechPricingCurrent()
   const offline = !local && !paidLessonsReleased && !speech
   const origin = offline ? url.origin : local?.origin ?? process.env.KARKA_APP_ORIGIN
   if (!origin || (!local && !origin.startsWith('https://'))) return fail(503, 'unavailable')
@@ -198,7 +199,7 @@ async function handle(req: Request, local?: Local) {
     }
     if (!isVoiceTarget(target) && !(target === 'en' && action === 'speak' && payload.mission === undefined))
       return fail(400, 'invalid_input')
-    if (speech && !speechAction(action, tools)) return fail(503, 'budget_blocked')
+    if (speech && !speechAction(action, tools, assist)) return fail(503, 'budget_blocked')
     if (speech && !speechPricingCurrent() && !['health', 'assistance', 'kiliStatus', 'kiliEnd'].includes(action))
       return fail(503, 'budget_blocked')
     if (action === 'reply' && target !== 'ml') return fail(400, 'invalid_input')
@@ -248,6 +249,7 @@ async function handle(req: Request, local?: Local) {
       method: 'POST', signal, body, redirect: 'error', cache: 'no-store',
       headers: { 'content-type': type, [speech ? speechHeader : 'x-karka-token']: token,
         ...(tools ? { [languageToolsHeader]: languageToolsMode } : {}),
+        ...(assist ? { [assistanceHeader]: assistanceMode } : {}),
         ...(diary ? { 'x-karka-purpose': 'diary' } : {}),
         ...(upload || diary ? { 'x-karka-consent': 'yes' } : {}),
         ...((upload || diary || type === 'audio/wav') && req.headers.has('x-karka-target') ? { 'x-karka-target': target } : {}) },
@@ -282,6 +284,8 @@ async function handle(req: Request, local?: Local) {
         const languageTools = ready && tools && data.languageTools === true
         return Response.json(languageTools ? { ready, languageTools } : { ready }, { headers: noStore })
       }
+      if (speech && action === 'assistance' && !assist)
+        return Response.json({ prism: false, embeddings: false, dictate: false }, { headers: noStore })
       const clean = result(action, data, target, payload)
       const headers = new Headers(noStore)
       if (local) headers.set('server-timing', response.headers.get('server-timing') ?? '')
