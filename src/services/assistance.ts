@@ -1,4 +1,5 @@
-import { serviceError } from './voice'
+import { devicePractice, serviceError } from './voice'
+import { authorizeTool } from './tools'
 import { missionsFor, type Line } from '../data/missions'
 import type { Course } from '../data/destinations'
 import { storyMission } from '../../supabase/functions/tea/story'
@@ -14,15 +15,18 @@ let availability: { flags: Assistance; expires: number } | undefined
 async function request(body: object, signal: AbortSignal, target?: Course) {
   signal.throwIfAborted()
   const diary = body instanceof Blob
+  const headers: Record<string, string> = {
+    'x-karka-client': 'lesson',
+    'content-type': diary ? diaryType : 'application/json',
+    ...(diary && target ? { 'x-karka-target': target, 'x-karka-purpose': 'diary', 'x-karka-consent': 'yes' } : {}),
+  }
+  const probe = !diary && 'action' in body && body.action === 'assistance'
+  if (!probe) await authorizeTool(headers)
+  signal.throwIfAborted()
   const response = await fetch('/api/tea', {
-    method: 'POST', cache: 'no-store', redirect: 'error',
-    headers: {
-      'x-karka-client': 'lesson',
-      'content-type': diary ? diaryType : 'application/json',
-      ...(diary && target ? { 'x-karka-target': target, 'x-karka-purpose': 'diary', 'x-karka-consent': 'yes' } : {}),
-    },
+    method: 'POST', cache: 'no-store', redirect: 'error', mode: 'same-origin', credentials: 'omit', headers,
     body: diary ? body : JSON.stringify(body),
-    signal: AbortSignal.any([signal, AbortSignal.timeout(diary ? 30000 : 6000)]),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(probe ? 6000 : 30000)]),
   })
   if (response.status === 429) throw Error('Please wait a minute before trying again.')
   if (response.status === 422) throw Error('I couldn’t hear a note. Please record again or type it.')
@@ -39,6 +43,17 @@ async function request(body: object, signal: AbortSignal, target?: Course) {
 // deployment has credit, model access or a working microphone.
 export async function assistanceReady(signal: AbortSignal, refresh = false): Promise<Assistance> {
   signal.throwIfAborted()
+  if (devicePractice) return disabled
+  if (import.meta.env.VITE_SUPABASE_SYNC_ENABLED === 'true') {
+    // A cached capability belongs to the server, never to a signed-out learner.
+    try {
+      await authorizeTool({})
+    } catch {
+      signal.throwIfAborted()
+      return disabled
+    }
+    signal.throwIfAborted()
+  }
   if (!refresh && availability && availability.expires > Date.now()) return availability.flags
   try {
     const flags = parseAssistance(await request({ action: 'assistance' }, signal))

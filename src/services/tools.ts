@@ -20,14 +20,8 @@ export function validFile(file: Blob) {
   if (!documentTypes.includes(file.type) || !file.size || file.size > maxDocumentBytes) throw Error(invalid)
 }
 
-async function call(target: Course, body: Blob | object, signal: AbortSignal) {
+export async function authorizeTool(headers: Record<string, string>) {
   if (devicePractice) throw Error(unavailable)
-  const file = body instanceof Blob
-  const headers: Record<string,string> = {
-    'x-karka-client':'lesson',
-    'content-type': file ? body.type : 'application/json',
-    ...(file ? { 'x-karka-target':target, 'x-karka-consent':'yes' } : {}),
-  }
   // Refresh through the existing account client. The gateway verifies the
   // bearer independently. Standalone offline fixtures have no Auth client.
   if (import.meta.env.VITE_SUPABASE_SYNC_ENABLED === 'true') {
@@ -38,6 +32,18 @@ async function call(target: Course, body: Blob | object, signal: AbortSignal) {
       || !session.user.email || !session.user.email_confirmed_at) throw Error(unavailable)
     headers.authorization = 'Bearer ' + session.access_token
   }
+  if (devicePractice) throw Error(unavailable)
+}
+
+async function call(target: Course, body: Blob | object, signal: AbortSignal) {
+  if (devicePractice) throw Error(unavailable)
+  const file = body instanceof Blob
+  const headers: Record<string,string> = {
+    'x-karka-client':'lesson',
+    'content-type': file ? body.type : 'application/json',
+    ...(file ? { 'x-karka-target':target, 'x-karka-consent':'yes' } : {}),
+  }
+  await authorizeTool(headers)
   signal.throwIfAborted()
   const response = await fetch('/api/tea', {
     method:'POST', redirect:'error', cache:'no-store', credentials:'omit', mode:'same-origin', headers,
