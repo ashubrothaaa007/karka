@@ -13,7 +13,7 @@ import { FlatCity, mapDrawing } from './components/Atlas'
 import { Profile } from './components/Profile'
 import { Arrival, DestinationPicker } from './components/Destinations'
 import type { Course } from './data/destinations'
-import { voiceReady, voiceIssue, unavailable } from './services/voice'
+import { voiceHealth, voiceIssue, unavailable } from './services/voice'
 import { VoiceStatus, prefersOffline, rememberOffline } from './components/VoiceStatus'
 import './styles/voice-status.css'
 import {
@@ -299,16 +299,16 @@ function Journey({ initial }: Opening) {
     const c = new AbortController()
     checking.current = c
     if (manual) setAvailable(null)
-    let detail = unavailable
-    const ready = await voiceReady(AbortSignal.any([c.signal, AbortSignal.timeout(6000)])).catch(cause => {
-      detail = cause instanceof Error && cause.name === 'TimeoutError'
-        ? 'The voice gateway timed out. Retry when connected.' : voiceIssue(cause, unavailable)
-      return false
-    })
+    const signal = AbortSignal.any([c.signal, AbortSignal.timeout(6000)])
+    const { ready, issue } = await voiceHealth(signal).catch(cause => ({
+      ready: false,
+      issue: cause instanceof Error && cause.name === 'TimeoutError'
+        ? 'The voice gateway timed out. Retry when connected.' : voiceIssue(cause, unavailable),
+    }))
     if (c.signal.aborted) return false
     checking.current = null
     setAvailable(ready)
-    setVoiceError(ready ? '' : detail)
+    setVoiceError(issue)
     update(g => g.live === ready ? g : {...g, live:ready})
     return ready
   }, [offline])

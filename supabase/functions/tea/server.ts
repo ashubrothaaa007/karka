@@ -13,9 +13,9 @@ import { languages } from './languages.ts'
 import { regionalTutor, sarvamLanguage, speakers } from './speech.ts'
 import { documentForm, issueTicket, makeStudy, readDocument, readTicket, studyPrompt } from './documents.ts'
 
-import { admitLesson, type Reserve } from './credits.ts'
+import { admitLesson, speechAction, speechHeader, speechMode, speechPricingCurrent, type Reserve } from './credits.ts'
 
-type Options = { reserve?: Reserve; apiKey?: string; gatewayToken?: string; request?: typeof fetch; features?: Partial<Assistance> }
+type Options = { speechProbe?: (signal: AbortSignal) => Promise<boolean>; reserve?: Reserve; apiKey?: string; gatewayToken?: string; request?: typeof fetch; features?: Partial<Assistance> }
 class Failure extends Error {
   constructor(readonly status: number, code: string) { super(code) }
 }
@@ -257,7 +257,7 @@ function learnerExample(answer: ReturnType<typeof parseAssessment>, turn: Turn, 
   }
 }
 
-export function createHandler({ apiKey, gatewayToken, request = fetch, features, reserve }: Options) {
+export function createHandler({ apiKey, gatewayToken, request = fetch, features, reserve, speechProbe }: Options) {
   const flags = {
     prism: features?.prism === true, embeddings: features?.embeddings === true, dictate: features?.dictate === true,
   }
@@ -273,7 +273,7 @@ export function createHandler({ apiKey, gatewayToken, request = fetch, features,
       status, headers: { 'Cache-Control': 'no-store', 'Server-Timing': 'total;dur=' + (Date.now() - started) },
     })
     try {
-      if (!gatewayToken || gatewayToken.length < 32 || req.headers.get('x-karka-token') !== gatewayToken)
+      if (!gatewayToken || gatewayToken.length < 32 || req.headers.get(speechProbe ? speechHeader : 'x-karka-token') !== gatewayToken)
         return json({ error: 'unauthorized' }, 401)
       if (!apiKey) return json({ error: 'unavailable' }, 503)
       if (req.method !== 'POST') return json({ error: 'method' }, 405)
@@ -281,7 +281,8 @@ export function createHandler({ apiKey, gatewayToken, request = fetch, features,
       if (++count > 45) return json({ error: 'busy' }, 429)
 
       async function sarvam(path: string, body?: FormData | object) {
-        if (!await admitLesson(reserve, path, body, req.signal)) throw new Failure(503, 'budget_blocked')
+        if ((speechProbe && !speechPricingCurrent()) || !await admitLesson(reserve, path, body, req.signal)
+          || (speechProbe && !speechPricingCurrent())) throw new Failure(503, 'budget_blocked')
         req.signal.throwIfAborted()
         const headers = new Headers({ 'api-subscription-key': apiKey! })
         if (body && !(body instanceof FormData)) headers.set('Content-Type', 'application/json')
@@ -311,6 +312,8 @@ export function createHandler({ apiKey, gatewayToken, request = fetch, features,
 
       requireInput(!req.headers.has('content-encoding'))
       const type = req.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
+      if (speechProbe && type !== 'application/json' && type !== 'audio/wav')
+        return json({ error: 'budget_blocked' }, 503)
       if (type === diaryType) {
         requireInput(isVoiceTarget(req.headers.get('x-karka-target'))
           && req.headers.get('x-karka-purpose') === 'diary' && req.headers.get('x-karka-consent') === 'yes')
@@ -366,6 +369,7 @@ export function createHandler({ apiKey, gatewayToken, request = fetch, features,
       try { body = JSON.parse(new TextDecoder().decode(raw)) } catch { return json({ error: 'invalid_input' }, 400) }
       requireInput(body && typeof body === 'object')
       const target: unknown = body.target === undefined ? 'ml' : body.target
+      if (speechProbe && !speechAction(body.action)) return json({ error: 'budget_blocked' }, 503)
       if (body.action === 'speak') {
         requireInput(isVoiceTarget(target) || (target === 'en' && body.mission === undefined))
         requireInput(plainText(body.text, 260) && nativeText(body.text, target))
@@ -381,7 +385,9 @@ export function createHandler({ apiKey, gatewayToken, request = fetch, features,
       }
 
       requireInput(isVoiceTarget(target))
-      if (body.action === 'health') return json({ ready: true })
+      if (body.action === 'health') return json(speechProbe
+        ? { protocol: speechMode, ready: await speechProbe(req.signal) }
+        : { ready: true })
       if (body.action === 'assistance') return json(flags)
       if (body.action === 'retryHint' || body.action === 'relatedPhrases') {
         requireInput(isVoiceTarget(body.target) && validLocation(body))

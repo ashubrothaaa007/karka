@@ -123,7 +123,7 @@ function Translator({ctx,seed,coaching=false}: {ctx:Context;seed?:string;coachin
     <textarea lang={source} value={value} aria-label="Text to translate" maxLength={sourceLimit}
       placeholder={'Write in '+(english?'English':name)+'…'} onChange={e=>change(e.target.value)}/>
     <div className="ku-row">
-      <button className="ku-cta" disabled={busy || !valid || !!result} onClick={submit}>Translate</button>
+      <button className="ku-cta" disabled={import.meta.env.KARKA_SPEECH_ONLY || busy || !valid || !!result} onClick={submit}>Translate</button>
       <small>{value.length} / {sourceLimit}</small>
       {value.trim() && !valid && <small>Use {english?'English':name+' script'} and plain text.</small>}
     </div>
@@ -134,7 +134,9 @@ function Translator({ctx,seed,coaching=false}: {ctx:Context;seed?:string;coachin
       {!english && <details><summary>Hear English translation</summary>
         <AudioLines target="en" text={result.entry.meaning}/></details>}
     </>}
-    <small>Mayura machine translation can miss context. Check names, prices and directions.</small>
+    <small>{import.meta.env.KARKA_SPEECH_ONLY
+      ? 'Machine translation is paused. You can still practise the course phrases.'
+      : 'Mayura machine translation can miss context. Check names, prices and directions.'}</small>
   </section>
 }
 
@@ -456,7 +458,9 @@ export default function Tools({game,update,request,close}: Props) {
         </select>
       </label>
       {tab===0 ? <Translator ctx={ctx} seed={target===game.course ? request.seed : undefined}/> : tab===1 ?
-        <Scanner ctx={ctx}/> : <section>
+        (import.meta.env.KARKA_SPEECH_ONLY
+          ? <p role="status">Page scanning is paused. Your saved phrases are still available.</p>
+          : <Scanner ctx={ctx}/>) : <section>
           <Diary target={target}/>
           <h3>{destinations[target].name} · {list.length} / 80</h3>
           <CoursePhrases ctx={ctx}/>

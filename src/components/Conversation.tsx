@@ -1123,7 +1123,7 @@ function Dialogue({
                           : live
                             ? transcript
                               ? 'Correct the text if needed. Send it when you’re ready.'
-                              : 'Record up to 15 seconds. Your text and feedback are saved. Audio stays out of your history.'
+                              : 'Record sends up to 15 seconds of audio to Sarvam for transcription. Only text and feedback enter your history.'
                             : 'Voice is off. Type your reply and press Send for scripted practice.'}
                       </p>
                     )}

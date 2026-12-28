@@ -4,8 +4,8 @@ import { resolve } from 'node:path'
 import { mkdirSync } from 'node:fs'
 import { Readable } from 'node:stream'
 import { setTimeout as delay } from 'node:timers/promises'
-import { ledgerConfigured } from '../supabase/functions/tea/credits.ts'
-import { paidLessonsReleased, voiceAgentsReleased } from '../supabase/functions/tea/release.ts'
+import { ledgerConfigured, speechHeader, speechMode } from '../supabase/functions/tea/credits.ts'
+import { voiceAgentsReleased } from '../supabase/functions/tea/release.ts'
 import { localTea } from '../api/tea.ts'
 import { createGuestQuota } from './guest-quota.ts'
 
@@ -19,10 +19,11 @@ const endpoint = 'http://127.0.0.1:' + edgePort + '/functions/v1/tea'
 const host = '127.0.0.1:' + port
 const origin = 'http://' + host
 function launch() {
-  if (!paidLessonsReleased) throw Error('Paid voice is disabled for this release. Use the offline development server.')
-  const key = process.env.SARVAM_API_KEY?.trim()
-  delete process.env.SARVAM_API_KEY
-  if (!key || /[\r\n]/.test(key)) throw Error('Set the server-only SARVAM_API_KEY before starting voice development.')
+  if (process.env.KARKA_LESSON_MODE !== speechMode)
+    throw Error('Voice is locked. Check docs/LESSON_VOICE.md or use the offline development server.')
+  const key = process.env.KARKA_LESSON_API_KEY?.trim()
+  delete process.env.KARKA_LESSON_API_KEY
+  if (!key || /[\r\n]/.test(key)) throw Error('Set the server-only KARKA_LESSON_API_KEY before starting voice development.')
   const ref = process.env.KARKA_BUDGET_PROJECT_REF ?? ''
   const budget = process.env.KARKA_BUDGET_SERVICE_KEY ?? ''
   if (!ledgerConfigured(process.env))
@@ -30,11 +31,10 @@ function launch() {
   const dockerEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(KARKA_|SARVAM_)/i.test(name)))
   const child = spawn('docker', [
     'run', '--rm', '-i', '--name', container, '-p', '127.0.0.1:' + edgePort + ':9000',
-    ...['KARKA_PRISM_ENABLED', 'KARKA_EMBEDDINGS_ENABLED', 'KARKA_DICTATE_ENABLED']
-      .filter(key => process.env[key] === 'true').flatMap(key => ['--env', key + '=true']),
+    '--env', 'KARKA_LESSON_MODE=' + speechMode,
     '--mount', 'type=bind,source=' + resolve('supabase/functions/tea') + ',target=/tea,readonly',
     '--entrypoint', '/bin/sh', 'supabase/edge-runtime:v1.82.0', '-c',
-    'read -r SARVAM_API_KEY && read -r KARKA_GATEWAY_TOKEN && read -r KARKA_BUDGET_PROJECT_REF && read -r KARKA_BUDGET_SERVICE_KEY && export SARVAM_API_KEY KARKA_GATEWAY_TOKEN KARKA_BUDGET_PROJECT_REF KARKA_BUDGET_SERVICE_KEY && exec edge-runtime start --main-service /tea',
+    'read -r KARKA_LESSON_API_KEY && read -r KARKA_LESSON_GATEWAY_TOKEN && read -r KARKA_BUDGET_PROJECT_REF && read -r KARKA_BUDGET_SERVICE_KEY && export KARKA_LESSON_API_KEY KARKA_LESSON_GATEWAY_TOKEN KARKA_BUDGET_PROJECT_REF KARKA_BUDGET_SERVICE_KEY && exec edge-runtime start --main-service /tea',
   ], { env: dockerEnv, stdio: ['pipe', 'inherit', 'inherit'] })
   child.stdin.on('error', () => {})
   child.stdin.end([key, gateway, ref, budget, ''].join('\n'))
@@ -50,10 +50,16 @@ process.once('SIGINT', () => process.exit(0))
 process.once('SIGTERM', () => process.exit(0))
 edge.once('exit', code => process.exit(code ?? 1))
 
-const headers = { 'x-karka-token': gateway, 'Content-Type': 'application/json' }
+const headers = { [speechHeader]: gateway, 'Content-Type': 'application/json' }
 for (let n = 0; ; n++) {
   const response = await fetch(endpoint, { method: 'POST', headers, body: '{"action":"health"}' }).catch(() => null)
-  if (response?.ok) break
+  if (response?.ok) {
+    const status = await response.json()
+    if (status.protocol !== speechMode || status.ready !== true)
+      throw Error('Voice readiness denied. Check the shared ledger and pricing window.')
+    break
+  }
+  if (response && [401, 503].includes(response.status)) throw Error('Voice server configuration rejected.')
   if (n >= 240) throw Error('Local Edge Runtime did not become ready.')
   await delay(500)
 }

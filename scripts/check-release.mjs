@@ -15,7 +15,7 @@ const dist = readdirSync(output, { recursive: true, encoding: 'utf8' })
 if (!dist.includes('dist/index.html') || !dist.some(f => f.endsWith('.js'))) throw Error('Run pnpm build before checking the release.')
 
 const publicKeys = new Set(['VITE_SUPABASE_SYNC_ENABLED', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY', 'VITE_SUPABASE_GOOGLE'])
-const secrets = ['KARKA_GATEWAY_TOKEN', 'KARKA_AGENT_API_KEY', 'KARKA_BUDGET_SERVICE_KEY', 'SARVAM_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_SECRET_KEY']
+const secrets = ['KARKA_LESSON_API_KEY', 'KARKA_LESSON_GATEWAY_TOKEN', 'KARKA_GATEWAY_TOKEN', 'KARKA_AGENT_API_KEY', 'KARKA_BUDGET_SERVICE_KEY', 'SARVAM_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_SECRET_KEY']
   .map(name => process.env[name]).filter(value => value && value.length >= 12)
 const docker = new Set(readFileSync('.dockerignore', 'utf8').split(/\r?\n/))
 function report(file, rule) {
@@ -41,17 +41,19 @@ for (const file of [...source, ...dist]) {
   if (file === 'scripts/check-release.mjs' || !/\.(?:tsx?|m?js|css|html|json|md|svg|ya?ml|toml|example)$/i.test(file)) continue
   const text = readFileSync(path, 'utf8')
   if (/-----BEGIN (?:\w+ )*PRIVATE KEY-----|\bsb_secret_[\w-]{12,}|\beyJ[\w-]{15,}\.[\w-]{16,}\.[\w-]{10,}/.test(text)
-    || /\b(?:SARVAM_API_KEY|KARKA_AGENT_API_KEY|KARKA_BUDGET_SERVICE_KEY|KARKA_GATEWAY_TOKEN|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY)\s*[:=]\s*["']?[\w-]{20,}/.test(text)
+    || /\b(?:KARKA_LESSON_API_KEY|KARKA_LESSON_GATEWAY_TOKEN|SARVAM_API_KEY|KARKA_AGENT_API_KEY|KARKA_BUDGET_SERVICE_KEY|KARKA_GATEWAY_TOKEN|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY)\s*[:=]\s*["']?[\w-]{20,}/.test(text)
     || secrets.some(secret => text.includes(secret))) report(file, 'possible credential')
   if (!client) continue
-  if (/SARVAM_API_KEY|KARKA_AGENT_API_KEY|KARKA_BUDGET_SERVICE_KEY|KARKA_GATEWAY_TOKEN|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY|x-karka-token|api\.sarvam\.ai|@vercel\/firewall/.test(text)) {
+  if (/KARKA_LESSON_API_KEY|KARKA_LESSON_GATEWAY_TOKEN|SARVAM_API_KEY|KARKA_AGENT_API_KEY|KARKA_BUDGET_SERVICE_KEY|KARKA_GATEWAY_TOKEN|SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY|x-karka-metered-token|x-karka-token|api\.sarvam\.ai|@vercel\/firewall/.test(text)) {
     report(file, 'server-only detail in client')
   }
   if (!built && [...text.matchAll(/\bVITE_[A-Z0-9_]+/g)].some(match => !publicKeys.has(match[0]))) report(file, 'unreviewed public configuration')
-  // The bundled Supabase Auth SDK declares a standalone GoTrue development
-  // default. CloudSave passes the configured Supabase URL to createClient.
-  const browserText = /^dist\/assets\/CloudSave-[^/]+\.js$/.test(file)
-    ? text.replaceAll('http://localhost:9999', '') : text
-  if (/https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])\b/i.test(browserText)) report(file, 'loopback URL')
+  // Only the first exact GoTrue default object in the SDK chunk is exempt.
+  // SupabaseClient overrides it with auth/v1 on the configured project URL.
+  // Another localhost URL, even on port 9999 in this same file, must fail.
+  const browserText = /^dist\/assets\/(?:CloudSave|cloud)-[\w-]+\.js$/.test(file)
+    ? text.replace(/\{url:([`"'])http:\/\/localhost:9999\1,storageKey:\1supabase\.auth\.token\1,autoRefreshToken:!0,persistSession:!0,detectSessionInUrl:!0,/, '{')
+    : text
+  if (/https?:\/\/(?:(?:localhost|127\.0\.0\.1)\b|\[::1\])/i.test(browserText)) report(file, 'loopback URL')
 }
 if (!process.exitCode) console.log('Release checks passed for', source.length, 'repository files and', dist.length, 'built assets.')

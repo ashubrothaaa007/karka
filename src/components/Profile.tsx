@@ -103,7 +103,7 @@ export function Profile({
   mode,
   changeLanguage,
 }: Props) {
-  const { offline } = useVoiceStatus()
+  const { offline, issue } = useVoiceStatus()
   const [quality, setQuality] = useState(mode)
   const [intro, setIntro] = useState(first)
   const [choosing, setChoosing] = useState(false)
@@ -369,7 +369,7 @@ export function Profile({
                     Talk or press E. Select Kili for a hint.
                   </p>
                   <p>
-                    Only Record activates your microphone. Voice practice sends audio for transcription and
+                    Only Record activates your microphone. Voice practice sends audio to Sarvam for transcription and
                     replies for coaching. Your history stays on this device unless you save it to your
                     account.
                   </p>
@@ -382,7 +382,7 @@ export function Profile({
                         ? 'Checking…'
                         : available
                           ? 'Voice gateway configured.'
-                          : 'Voice practice is temporarily unavailable.'}{' '}
+                          : issue || 'Voice practice is temporarily unavailable.'}{' '}
                       {game.live
                         ? 'Voice and text coaching enabled.'
                         : 'Offline practice uses scripted replies.'}

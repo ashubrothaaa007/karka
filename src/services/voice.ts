@@ -113,9 +113,17 @@ export async function postVoice(payload: object | Blob, signal: AbortSignal, tar
   return value
 }
 
-export async function voiceReady(signal: AbortSignal) {
+export async function voiceHealth(signal: AbortSignal) {
   const result = await postVoice({ action: 'health' }, signal)
-  return result.ready === true
+  if (result.ready === true) return { ready: true, issue: '' }
+  const issue = result.ready === false
+    ? 'Voice is paused on this server. You can still type your replies.'
+    : unavailable
+  return { ready: false, issue }
+}
+
+export async function voiceReady(signal: AbortSignal) {
+  return (await voiceHealth(signal)).ready
 }
 
 export async function transcribe(audio: Blob, signal: AbortSignal, target: VoiceTarget, session?: KiliSession): Promise<string> {

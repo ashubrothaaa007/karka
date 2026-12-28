@@ -5,7 +5,7 @@ import { loadCourse } from '../src/data/loadCourse'
 import { askKili } from '../src/services/kili'
 import { translate } from '../src/services/tools'
 import { encodeWave } from '../src/services/recording'
-import { synthesize, transcribe, postVoice, voiceIssue, serviceError, voiceReady } from '../src/services/voice'
+import { synthesize, transcribe, postVoice, voiceIssue, serviceError, voiceReady, voiceHealth, unavailable } from '../src/services/voice'
 import { createHandler } from './offline-edge'
 import { kiliModes, practiceMode, parseKiliProvider, parseKili, type KiliMode } from '../supabase/functions/tea/kili'
 import { nativeText } from '../supabase/functions/tea/contract'
@@ -120,6 +120,19 @@ test('WAV without a course is stopped before any browser request',async()=>{
   vi.stubGlobal('fetch',call)
   await expect(postVoice(clip,signal)).rejects.toThrow()
   expect(call).not.toHaveBeenCalled()
+})
+test('only explicit ready:false reports a server pause and retry clears it',async()=>{
+  const call=vi.fn()
+    .mockResolvedValueOnce(Response.json({ready:false}))
+    .mockResolvedValueOnce(Response.json({ready:'false'}))
+    .mockResolvedValueOnce(Response.json({ready:true}))
+  vi.stubGlobal('fetch',call)
+  expect(await voiceHealth(signal)).toEqual({
+    ready:false, issue:'Voice is paused on this server. You can still type your replies.',
+  })
+  expect(await voiceHealth(signal)).toEqual({ready:false,issue:unavailable})
+  expect(await voiceHealth(signal)).toEqual({ready:true,issue:''})
+  expect(call).toHaveBeenCalledTimes(3)
 })
 test('failed optional services and invalid responses leave speech available',async()=>{
   const call=vi.fn()

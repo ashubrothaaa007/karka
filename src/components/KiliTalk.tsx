@@ -145,7 +145,7 @@ export default function KiliTalk({ game, onClose, onWin }: Props) {
     setTranslation('')
   }
   async function checkTranslation() {
-    if (!online || !prompt || !mode || translating.current || translation) return
+    if (import.meta.env.KARKA_SPEECH_ONLY || !online || !prompt || !mode || translating.current || translation) return
     const request = new AbortController()
     translating.current = request
     setChecking(true)
@@ -471,7 +471,7 @@ export default function KiliTalk({ game, onClose, onWin }: Props) {
           <strong lang={course}>{prompt.native}</strong>
           {(game.difficulty!=='Immersive' || meaning) && <p>{prompt.roman}</p>}
           {meaning && <p className="kt-english">{prompt.en}</p>}
-          {meaning && online && (translation ? <p className="kt-english">Mayura · {translation}</p> :
+          {meaning && online && !import.meta.env.KARKA_SPEECH_ONLY && (translation ? <p className="kt-english">Mayura · {translation}</p> :
             <button disabled={busy || checking} onClick={checkTranslation}>{checking?'Translating…':'Check with Mayura'}</button>)}
         </div>
         <div className="kt-row">

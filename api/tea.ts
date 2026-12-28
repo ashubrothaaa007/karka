@@ -1,5 +1,6 @@
 import { checkRateLimit } from '@vercel/firewall'
 import { paidLessonsReleased } from '../supabase/functions/tea/release.ts'
+import { speechAction, speechHeader, speechMode, speechPricingCurrent } from '../supabase/functions/tea/credits.ts'
 import { parseKili, validKili } from '../supabase/functions/tea/kili.ts'
 import { checkKili, type GuestCheck } from './_lib/kiliQuota.ts'
 import {
@@ -103,7 +104,9 @@ type Local = { origin: string; endpoint: string; token: string; guestCheck: Gues
 async function handle(req: Request, local?: Local) {
   if (req.method !== 'POST') return fail(405, 'method')
   const url = new URL(req.url)
-  const offline = !local && !paidLessonsReleased
+  const speech = process.env.KARKA_LESSON_MODE === speechMode
+    && (!!local || process.env.VERCEL_ENV === 'production')
+  const offline = !local && !paidLessonsReleased && !speech
   const origin = offline ? url.origin : local?.origin ?? process.env.KARKA_APP_ORIGIN
   if (!origin || (!local && !origin.startsWith('https://'))) return fail(503, 'unavailable')
   const site = req.headers.get('sec-fetch-site')
@@ -126,7 +129,7 @@ async function handle(req: Request, local?: Local) {
     } catch { return fail(400, 'invalid_input') }
   }
   const ref = process.env.KARKA_SUPABASE_PROJECT_REF
-  const token = local?.token ?? process.env.KARKA_GATEWAY_TOKEN
+  const token = local?.token ?? (speech ? process.env.KARKA_LESSON_GATEWAY_TOKEN : process.env.KARKA_GATEWAY_TOKEN)
   // In development the firewall SDK can skip its check. Never use that mode here.
   if (!token || !/^[A-Za-z0-9_-]{43,128}$/.test(token)
     || (!local && (process.env.NODE_ENV !== 'production' || !ref || !/^[a-z0-9]{20}$/.test(ref)))) {
@@ -168,6 +171,9 @@ async function handle(req: Request, local?: Local) {
     }
     if (!isVoiceTarget(target) && !(target === 'en' && action === 'speak' && payload.mission === undefined))
       return fail(400, 'invalid_input')
+    if (speech && !speechAction(action)) return fail(503, 'budget_blocked')
+    if (speech && !speechPricingCurrent() && !['health', 'assistance', 'kiliStatus', 'kiliEnd'].includes(action))
+      return fail(503, 'budget_blocked')
     if (action === 'reply' && target !== 'ml') return fail(400, 'invalid_input')
     if (action === 'kili' && !validKili(payload as unknown)) return fail(400, 'invalid_input')
     if (action === 'speak' && (!plainText(payload.text, 260) || !nativeText(payload.text, target)))
@@ -206,7 +212,7 @@ async function handle(req: Request, local?: Local) {
     signal.throwIfAborted()
     const response = await fetch(local?.endpoint ?? 'https://' + ref + '.supabase.co/functions/v1/tea', {
       method: 'POST', signal, body, redirect: 'error', cache: 'no-store',
-      headers: { 'content-type': type, 'x-karka-token': token,
+      headers: { 'content-type': type, [speech ? speechHeader : 'x-karka-token']: token,
         ...(diary ? { 'x-karka-purpose': 'diary' } : {}),
         ...(upload || diary ? { 'x-karka-consent': 'yes' } : {}),
         ...((upload || diary || type === 'audio/wav') && req.headers.has('x-karka-target') ? { 'x-karka-target': target } : {}) },
@@ -234,7 +240,13 @@ async function handle(req: Request, local?: Local) {
     const output = await read(response, action === 'speak' ? 4_000_100 : 48_000, signal)
     if (!output?.length) return withUsage(fail(502, 'invalid_response'))
     try {
-      const clean = result(action, JSON.parse(new TextDecoder().decode(output)), target, payload)
+      const data = JSON.parse(new TextDecoder().decode(output))
+      if (speech && action === 'health') {
+        // A pre-budget Edge can claim ready but cannot speak this protocol.
+        const ready = data?.protocol === speechMode && data.ready === true && speechPricingCurrent()
+        return Response.json({ ready }, { headers: noStore })
+      }
+      const clean = result(action, data, target, payload)
       const headers = new Headers(noStore)
       if (local) headers.set('server-timing', response.headers.get('server-timing') ?? '')
       return withUsage(Response.json(clean, { headers }))

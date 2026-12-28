@@ -26,6 +26,8 @@ const buildResult=await build({
   configFile:false,envDir:false,envPrefix:'KARKA_TEST_PUBLIC_ONLY_',logLevel:'error',
   define:{
     'process.env.NODE_ENV':'"production"',
+    // Only this in-memory rehearsal has a mock issuer and a simulated socket.
+    'import.meta.env.KARKA_CALLS_RELEASED':'true',
     'import.meta.env.VITE_SUPABASE_SYNC_ENABLED':'"true"',
     'import.meta.env.VITE_SUPABASE_URL':'"https://offline.invalid"',
     'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY':'"sb_publishable_offline_fixture"',

@@ -4,9 +4,36 @@ export type Product = 'chat'|'stt'|'tts'|'translate'|'document'|'prism'|'embeddi
 export type Reserve = (product: Product, micros: number, signal?: AbortSignal) => Promise<boolean>
 type Env = Record<string,string|undefined>
 
+// Use a different authentication header from the unmetered legacy Edge.
+export const speechMode = 'voice-v1'
+export const speechHeader = 'x-karka-metered-token'
+const speechActions = new Set(['health', 'assistance', 'transcribe', 'speak', 'tip',
+  'reply', 'conversation', 'kiliStatus', 'kili', 'kiliEnd'])
+export function speechAction(action: string) { return speechActions.has(action) }
+const chatDeadline = Date.parse('2027-01-01T00:00:00+05:30')
+
+export function speechPricingCurrent() { return Date.now() < chatDeadline }
+
 export function ledgerConfigured(env: Env) {
   return /^[a-z0-9]{20}$/.test(env.KARKA_BUDGET_PROJECT_REF ?? '')
     && /^sb_secret_[\w-]{16,200}$/.test(env.KARKA_BUDGET_SERVICE_KEY ?? '')
+}
+
+// No reservation or provider request. This service-only probe discloses no
+// balance. A green check never replaces the atomic grant for each dispatch.
+export async function speechReady(env: Env, signal: AbortSignal, transport: typeof fetch = fetch) {
+  if (!ledgerConfigured(env) || signal.aborted || !speechPricingCurrent()) return false
+  const timeout = AbortSignal.timeout(3500)
+  try {
+    const url = 'https://' + env.KARKA_BUDGET_PROJECT_REF + '.supabase.co/rest/v1/rpc/karka_lesson_ready'
+    const response = await transport(url, {
+      method: 'POST', redirect: 'error', cache: 'no-store', credentials: 'omit',
+      headers: { apikey: env.KARKA_BUDGET_SERVICE_KEY!, 'content-type': 'application/json' },
+      body: '{}', signal: AbortSignal.any([signal, timeout]),
+    })
+    return response.status === 200 && !response.redirected && await response.json() === true
+      && !signal.aborted && !timeout.aborted && speechPricingCurrent()
+  } catch { return false }
 }
 
 export function creditLedger(env: Env, transport: typeof fetch = fetch): Reserve {
@@ -18,7 +45,7 @@ export function creditLedger(env: Env, transport: typeof fetch = fetch): Reserve
     // per-worker fallback. Fail closed on an uncertain commit. Never retry.
     if (!Number.isSafeInteger(micros) || micros < 1 || micros > 1_000_000_000 || signal?.aborted) return false
     // The introductory 105B rate expires at year end. Use the earlier India boundary.
-    if (product === 'chat' && Date.now() >= Date.parse('2027-01-01T00:00:00+05:30')) return false
+    if (product === 'chat' && !speechPricingCurrent()) return false
     try {
       const timeout = AbortSignal.timeout(4000)
       const response = await transport('https://' + ref + '.supabase.co/rest/v1/rpc/karka_reserve_credits', {
@@ -28,7 +55,7 @@ export function creditLedger(env: Env, transport: typeof fetch = fetch): Reserve
         body:JSON.stringify({ p_request:crypto.randomUUID(), p_product:product, p_micros:micros }),
       })
       return response.status === 200 && !response.redirected && await response.json() === true
-        && !timeout.aborted && !signal?.aborted
+        && !timeout.aborted && !signal?.aborted && (product !== 'chat' || speechPricingCurrent())
     } catch { return false }
   }
 }

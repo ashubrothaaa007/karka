@@ -1,6 +1,6 @@
 # KARKA spending limit
 
-**Production hold.** The [release flags](../supabase/functions/tea/release.ts) keep the public app offline for paid features. Replace compromised provider credentials and verify the shared ledger before a separate release enables paid requests.
+**Production hold.** The [release flags](../supabase/functions/tea/release.ts) keep the full paid bundle disabled. The [lesson voice release](LESSON_VOICE.md) independently requires a matching Edge and a read-only readiness RPC. Replace compromised provider credentials and verify the shared ledger before a separate release enables paid requests.
 
 **One cumulative allowance of 1,000 credits** covers all users, lessons, Kili calls and authoring jobs routed through this code. There is no calendar reset, allowance per product, automatic refund or top-up. The migration is local and was tested in isolated PostgreSQL. No hosted ledger has been activated. A missing authority blocks spending.
 
@@ -14,15 +14,15 @@ A grant permanently reserves the full bound, even if the operation fails, discon
 
 ## Current pricing assumptions
 
-The following bounds assume the reviewed pay-as-you-go rates on 27 December 2026. [Sarvam pricing](https://www.sarvam.ai/api-pricing) equates one credit to ₹1 before GST. The [model rates](https://docs.sarvam.ai/api/getting-started/pricing) and [request limits](https://docs.sarvam.ai/api/getting-started/rate-limits) govern the checks at the actual outbound call. Each new paid subrequest needs its own admission.
+The speech bounds were checked against pay-as-you-go rates on 28 December 2026. [Sarvam pricing](https://www.sarvam.ai/api-pricing) equates one credit to ₹1 before GST. The [model rates](https://docs.sarvam.ai/api/getting-started/pricing) and [request limits](https://docs.sarvam.ai/api/getting-started/rate-limits) govern the checks at the actual outbound call. Each new paid subrequest needs its own admission.
 
 | Integration | Credits reserved | Bound used |
 | --- | ---: | --- |
-| Saaras transcription | 0.50 | One minute at most, validated 15-second PCM input |
+| Saaras transcription | 0.50 | ₹0.49 per minute billed per second. A validated 15-second clip at the base rate costs ₹0.1225. KARKA reserves more than a full minute. |
 | Dictate clip | 0.50 | One minute including silence, validated 15-second PCM input |
-| Bulbul v4 Flash | 2 | One block of 1,000 characters, at most 260 input units |
+| Bulbul v4 Flash | 2 | ₹2 per 1,000 characters billed by character. The 260 input units cost at most ₹0.52 at that rate. The reservation covers 1,000 characters. |
 | Mayura translation | 2 | One block of 1,000 characters, at most 900 input units |
-| [105B](https://docs.sarvam.ai/api/token-factory/models/sarvam-105b) including Kili, lesson feedback and study | 1.40 | 131,072 input tokens at 10 per million plus up to 2,000 output tokens at 25 per million. The introductory rate expires after 2026. Admission closes at the India year boundary pending review. |
+| [105B](https://docs.sarvam.ai/api/token-factory/models/sarvam-105b) including Kili, lesson feedback and study | 1.40 | ₹10 uncached input, ₹0.25 cached input and ₹25 output per million tokens. Allowing 131,072 uncached input plus 2,000 output tokens gives ₹1.36072, above the cost at the catalog's 128,000 combined limit. Reasoning counts as output. |
 | [Prism](https://docs.sarvam.ai/api/token-factory/models/sarvam-prism) | 0.14 | One question, 32,768 tokens at 4 per million |
 | [EmbeddingGemma](https://docs.sarvam.ai/api/token-factory/models/embeddinggemma-2) | 0.50 | At most 26 short course strings, capped at 1,000 UTF-16 units each. Provider limit 8,192 tokens per string at 2 per million. |
 | Document AI Parse | 10 | Full 20-page API ceiling at 0.50 per page, even for a single image. Ticket-authenticated status and result reads are covered by the original submission. |

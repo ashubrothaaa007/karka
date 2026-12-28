@@ -23,7 +23,8 @@ export type AgentGrant = {
 }
 export const callSeconds=120
 
-export const pilotAvailable = !!cloudTarget
+// Enabling hosted sign-in for turn-based Kili must not offer a live call.
+export const pilotAvailable = !!cloudTarget && (cloudTarget.local || import.meta.env.KARKA_CALLS_RELEASED === true)
 
 function headers(token:string, course:Course) {
   return {Authorization:'Bearer '+token,'x-karka-client':'agent','x-karka-course':course}
