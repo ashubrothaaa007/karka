@@ -33,6 +33,14 @@ Verify the existing ledger, firewall, Document AI and Mayura prices and account 
 
 The shared 1,000-credit cap and three Kili sessions per verified account per IST day are unchanged. Translations reserve 2 credits, a one-page upload reserves 10 and optional study generation reserves 1.4, each before dispatch. These conservative software limits are separate from provider invoices. Polling a scan uses its signed ticket. Explicit upload consent is still required. Calls through the gateway retain firewall and server-side spending checks. Real-time Voice Agents stay disabled.
 
+## Retry hints, related phrases and dictation
+
+Keep the metered voice and language tools configuration above. Deploy the compatible `tea` function first. Set `KARKA_ASSISTANCE_MODE=assist-v1` on **Vercel Production** and deploy the matching gateway and client. The gateway sets the assistance header itself. The Edge function checks the metered gateway token, both language tools settings, the assistance header and the pricing cutoff. The three legacy switches do not control this release.
+
+Check the non-billable `assistance` action for `prism`, `embeddings` and `dictate`. These flags report server readiness. Each billable request still needs a verified account and a successful reservation from the same global ledger. A retry hint reserves 0.14 credits, a related-phrase search 0.50 and a dictated note 0.50. Hints and related phrases use course material. Dictate requires explicit permission to send a recording of at most 15 seconds.
+
+To pause these three tools only, remove `KARKA_ASSISTANCE_MODE` from Vercel Production and redeploy. Confirm that all three flags are false and that voice and translation health remain unchanged.
+
 ## Production checklist
 
 * Both production servers list `KARKA_LANGUAGE_TOOLS`. Verify the protected Vercel value through the end-to-end health check after deployment. Keep the existing lesson credentials and shared karkan ledger. No schema, balance, Google provider or password provider changes are required.
