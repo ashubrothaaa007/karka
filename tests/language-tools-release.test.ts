@@ -1,3 +1,7 @@
+import { assistanceReady, dictate } from '../src/services/assistance'
+import { encodeWave } from '../src/services/recording'
+import { diaryType, topics } from '../supabase/functions/tea/assistance'
+import { assistanceHeader, assistanceMode } from '../supabase/functions/tea/credits'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import gateway from '../api/tea'
 import { translate as translateText } from '../src/services/tools'
@@ -240,4 +244,103 @@ test('ticketed scans charge once, poll for free and reserve separately for trans
     ? JSON.parse(String(init?.body)).p_product : init?.method)).toEqual([
     'document', 'POST', 'GET', 'GET', 'GET', 'translate', 'POST', 'chat', 'POST',
   ])
+})
+
+const assistanceFlags = { prism: true, embeddings: true, dictate: true }
+const noFlags = { prism: false, embeddings: false, dictate: false }
+const hint = { action: 'retryHint', target: 'ta', mission: 0, step: 0, story: true }
+const phrases = { ...hint, action: 'relatedPhrases' }
+const note = new Blob([encodeWave(new Float32Array(16000).fill(.25))], { type: diaryType })
+const noteHeaders = { 'x-karka-purpose': 'diary', 'x-karka-target': 'ta', 'x-karka-consent': 'yes' }
+const probe = { action: 'assistance' }
+const enableAssist = () => vi.stubEnv('KARKA_ASSISTANCE_MODE', assistanceMode)
+
+test('only the metered production gateway can negotiate assistance with a ready Edge', async () => {
+  vi.stubEnv('KARKA_ASSISTANCE_MODE', '')
+  expect(await (await send(probe, { [assistanceHeader]: assistanceMode })).json()).toEqual(noFlags)
+  expect((await send(hint, { [assistanceHeader]: assistanceMode })).status).toBe(503)
+  expect(backend).not.toHaveBeenCalled()
+  enableAssist()
+  backend.mockResolvedValueOnce(Response.json(true)).mockResolvedValueOnce(Response.json(false))
+  expect(await (await send(probe, {}, false)).json()).toEqual(assistanceFlags)
+  expect(await (await send(probe)).json()).toEqual(noFlags)
+  expect(backend.mock.calls.map(([url]) => url)).toEqual([rpc+'karka_lesson_ready', rpc+'karka_lesson_ready'])
+  expect(auth).not.toHaveBeenCalled()
+  vi.stubEnv('VERCEL_ENV','preview')
+  expect(await (await send(probe)).json()).toEqual(noFlags)
+  expect((await send(note, noteHeaders)).status).toBe(503)
+})
+
+test('missing tool opt-in, missing identity, extraneous private text and unconsented clips fail closed',async () => {
+  enableAssist()
+  for (const input of [hint, phrases, note]) {
+    expect((await send(input, input === note ? noteHeaders : {}, false)).status).toBe(401)
+  }
+  expect((await send(note, { ...noteHeaders, 'x-karka-consent':'no' })).status).toBe(400)
+  expect((await send({ ...hint, text:'private reply' })).status).toBe(400)
+  expect((await send({ ...phrases, history:[] })).status).toBe(400)
+  expect(auth).not.toHaveBeenCalled()
+  setup('')
+  expect(await (await send(probe)).json()).toEqual(noFlags)
+  expect((await send(hint)).status).toBe(503)
+  expect((await send(note, noteHeaders)).status).toBe(503)
+  expect(backend).not.toHaveBeenCalled()
+})
+
+test('all three assistance products stop on a denied reservation or expired pricing', async () => {
+  enableAssist()
+  backend.mockImplementation(async () => Response.json(false))
+  for (const input of [hint, phrases, note])
+    expect((await send(input, input === note ? noteHeaders : {})).status).toBe(503)
+  expect(backend.mock.calls.map(([url]) => url)).toEqual(Array(3).fill(rpc+'karka_reserve_credits'))
+  expect(backend.mock.calls.map(([,init]) => JSON.parse(String(init?.body)))).toMatchObject([
+    { p_product:'prism', p_micros:140000 }, { p_product:'embeddings', p_micros:500000 },
+    { p_product:'dictate', p_micros:500000 },
+  ])
+  vi.mocked(Date.now).mockReturnValue(Date.parse('2027-01-01T00:00:00+05:30'))
+  expect(await (await send(probe)).json()).toEqual(noFlags)
+  expect((await send(phrases)).status).toBe(503)
+  expect((await send(note,noteHeaders)).status).toBe(503)
+  expect(backend).toHaveBeenCalledTimes(3)
+})
+
+test('verified learners get a hint, phrase indices and editable note through the production routes', async () => {
+  enableAssist()
+  const probabilities=Object.fromEntries(topics.map(t => [t,t==='quantity'?1:0]))
+  const decision={ model:'sarvam-prism', answers:{ hint:{ type:'choice', choice:'quantity', confidence:1, probabilities } } }
+  backend.mockResolvedValueOnce(Response.json(true)).mockResolvedValueOnce(Response.json(decision))
+    .mockResolvedValueOnce(Response.json(true)).mockImplementationOnce(async (_,init) => {
+      const { input }=JSON.parse(String(init?.body))
+      const data=input.map((_:string,index:number)=>({ index, embedding:[1,...Array(767).fill(0)] }))
+      return Response.json({ model:'embeddinggemma-2', data })
+    }).mockResolvedValueOnce(Response.json(true)).mockResolvedValueOnce(Response.json({
+      text:'One tea please', degraded:null, private:'redacted',
+    }))
+  expect(await (await send(hint)).json()).toEqual({topic:'quantity'})
+  expect((await (await send(phrases)).json()).indices).toHaveLength(3)
+  expect(await (await send(note,noteHeaders)).json()).toEqual({text:'One tea please',degraded:false})
+  expect(auth).toHaveBeenCalledTimes(3)
+  expect(backend.mock.calls.map(([url]) => url)).toEqual(['systemone','embeddings','dictate'].flatMap(path =>
+    [rpc+'karka_reserve_credits','https://api.sarvam.ai/v2/'+path]))
+  for(const [url,init] of network.mock.calls) if(url === edgeURL) {
+    const headers = new Headers(init?.headers)
+    expect(headers.get(assistanceHeader)).toBe(assistanceMode)
+    expect(headers.has('authorization')).toBe(false)
+  }
+})
+
+test('Dictate uses same-origin session authentication even after a cached availability result', async () => {
+  const signal = new AbortController().signal
+  network.mockResolvedValueOnce(Response.json(assistanceFlags))
+    .mockResolvedValueOnce(Response.json({text:'One tea please',degraded:false}))
+  expect(await assistanceReady(signal,true)).toEqual(assistanceFlags)
+  expect(await dictate(note,'ta',signal)).toEqual({text:'One tea please',degraded:false})
+  const [url, init] = network.mock.calls[1]
+  expect(url).toBe('/api/tea')
+  expect(init).toMatchObject({redirect:'error',credentials:'omit',mode:'same-origin'})
+  expect(new Headers(init?.headers).get('authorization')).toBe('Bearer '+bearer)
+  getSession.mockResolvedValue({ data:{session:null} })
+  expect(await assistanceReady(signal)).toEqual(noFlags)
+  await expect(dictate(note,'ta',signal)).rejects.toThrow()
+  expect(network).toHaveBeenCalledTimes(2)
 })
