@@ -22,6 +22,7 @@
 !src/data/dubs/*.wav
 !demo.nginx.conf
 !public/karka.svg
+!public/karka-chennai.png
 !public/kili-favicon-v2.svg
 !public/kili-favicon-v2-16.png
 !public/kili-favicon-v2-32.png

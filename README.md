@@ -38,7 +38,7 @@ Kili, your squirrel guide, walks the route with you. Each conversation gives you
 | Start with | What happens |
 | --- | --- |
 | **Practise offline** | Explore the city, type replies and play course activities without email or a microphone. The hosted game still needs a connection to load its files. |
-| **Email sign-in** | Enter your email, then the one-time code from your inbox. New players choose a display name. Sign in for online lessons, translation, scanning and manual cloud saves. |
+| **Email sign-in** | Enter your email, then the one-time code from your inbox. New players choose a display name. Sign in for online lessons, hints, phrase suggestions, dictation, translation, scanning and manual cloud saves. |
 
 ### Your first conversation
 
@@ -73,12 +73,13 @@ flowchart TD
     Edge <-->|"Reserve before dispatch"| Budget[("Shared credit ledger")]
     Edge -->|"Speech and coaching"| Voice["Saaras · Sarvam 105B<br/>Bulbul"]
     Edge -->|"Translation and reading"| Tools["Mayura<br/>Document AI Parse"]
+    Edge -->|"Retry hints, phrases and voice notes"| Assist["Prism · Token Factory<br/>Dictate"]
     classDef app fill:#123e40,stroke:#0d3032,color:#fffdf2
     classDef check fill:#e2f5d8,stroke:#307759,color:#123e40
     classDef provider fill:#fff2d7,stroke:#b06d30,color:#512900
     class UI,Edge app
     class Gate,Budget,Quota check
-    class Voice,Tools provider
+    class Voice,Tools,Assist provider
 ```
 
 | Follow a request | Where to look |
@@ -92,9 +93,9 @@ flowchart TD
 
 ## Gameplay gallery
 
-| Find your next Hindi lesson | Read the tutor’s feedback |
+| Find your next Hindi lesson | Practise an order in Malayalam |
 | --- | --- |
-| ![Delhi learning path with linked Hindi activities](docs/gallery/delhi-path.webp) | ![Malayalam coaching with suggested phrasing and scoring reasons](docs/gallery/malayalam-evaluation.webp) |
+| ![Delhi learning path with linked Hindi activities](docs/gallery/delhi-path.webp) | ![Biju replies to a tea order in Malayalam and suggests what to say next](docs/gallery/malayalam-evaluation.webp) |
 | **Ask for tea in Tamil** | **Read a Telugu menu** |
 | ![Instant Translate turns an English request for tea into Tamil](docs/gallery/translate.webp) | ![Scan and Learn shows a Telugu sample page and asks for consent](docs/gallery/menu.webp) |
 
@@ -130,13 +131,13 @@ flowchart TD
 </p>
 
 <details>
-<summary><strong>Earlier builds · First lesson, rewards and mobile controls</strong></summary>
+<summary><strong>First lesson, rewards and mobile controls</strong></summary>
 
 | Meet Kili | Start the Tamil trail |
 | --- | --- |
-| ![Earlier profile screen asking for a display name](docs/gallery/onboarding.webp) | ![Tamil trail beginning with the Learn five words activity](docs/gallery/tamil-path.webp) |
+| ![Kili asks for a display name](docs/gallery/onboarding.webp) | ![Tamil trail beginning with the Learn five words activity](docs/gallery/tamil-path.webp) |
 | **Finish a mission** | **Review city progress** |
-| ![Mission summary with four completed objectives and rewards](docs/gallery/reward.webp) | ![Earlier Progress view with two courses and a shared wallet](docs/gallery/both-progress.webp) |
+| ![Mission summary with four completed objectives and rewards](docs/gallery/reward.webp) | ![City progress after earning 120 XP and 50 coins in Kochi](docs/gallery/both-progress.webp) |
 
 <p align="center">
   <img width="31%" src="docs/gallery/mobile.webp" alt="Joystick, sprint and jump controls on a Kochi street" />
@@ -145,7 +146,7 @@ flowchart TD
 
 </details>
 
-Screenshots come from browser walkthroughs across releases. Phone layouts use touch emulation. Some examples show earlier menus or simulated provider responses.
+These screenshots show browser walkthroughs with a test profile. Phone layouts use touch emulation. The translation, scan lesson and Tamil transcript use sample responses.
 
 ## Explore ten cities
 
@@ -218,7 +219,7 @@ If WebGL 2 is unavailable, the overhead map keeps the city playable. Adjust grap
 
 ## Sarvam integrations
 
-The [28 December 2026 release](https://github.com/ashubrothaaa007/karka/commit/f6064f7a117c1a27ace27634ae3a86f94e2936d8) configures five Sarvam services for online lessons and language tools. The **11 products** below also include three optional integrations, a separate live-call pilot and two tools used to prepare content.
+KARKA enables **eight Sarvam services** in production. The table also covers a live-call pilot and two tools used to prepare content.
 
 | Product | What it does | Release status |
 | --- | --- | --- |
@@ -227,12 +228,18 @@ The [28 December 2026 release](https://github.com/ashubrothaaa007/karka/commit/f
 | **Bulbul v4 Flash** | Reads character lines and examples aloud. | Enabled for online lessons |
 | **Mayura / Sarvam Translate** | Translates between English and the selected language, including reviewed lines from a document. | Enabled for verified accounts |
 | **Document AI Parse** | Extracts text from a single printed page after the learner agrees to upload it. | Enabled for verified accounts |
-| **Sarvam Prism** | Selects a retry clue from the lesson objective without sending the learner’s private reply to the classifier. | Optional, disabled in production |
-| **Token Factory embeddings** | Ranks related phrases from the course for the current situation. | Optional, disabled in production |
-| **Dictate** | Drafts an editable order or diary note from a recording the learner chooses to share. | Optional, disabled in production |
+| **Sarvam Prism** | Selects a retry clue from the lesson objective without sending the learner’s private reply to the classifier. | Enabled for verified accounts |
+| **Token Factory embeddings** | Ranks related phrases from the course for the current situation. | Enabled for verified accounts |
+| **Dictate** | Drafts an editable order or diary note from a recording the learner chooses to share. | Enabled for verified accounts |
 | **Voice Agents** | Supports a separate real-time conversation pilot with Kili. | Simulated pilot, live calls disabled |
 | **Content Studio** | Provided English and Tamil welcome narration for Chennai. | Tested locally. The public build uses text pending clearance for the free-minute export, voices, background audio and attribution. |
 | **Indus Cowork** | Reviewed a GitHub snapshot and identified language issues, including a colloquial Tamil request. | Editorial review of 40 files from an earlier snapshot |
+
+**Try the three learning tools after signing in**
+
+- **Prism** · In an online City Story, ask Kili for a hint in English after a missed reply.
+- **Token Factory** · Choose **Useful phrases** in a conversation, or open **Saved Phrasebook → Find phrases for this stop**.
+- **Dictate** · Open **Language tools → Saved Phrasebook → Learning diary → Record note**. Listen to your clip and decide whether to send it. You can edit the text before saving.
 
 [Release configuration](docs/EMAIL_AND_TOOLS.md) · [Earlier integration tests](docs/INTEGRATIONS.md) · [Voice Agents pilot](docs/VOICE_AGENTS.md) · [Language review](docs/AUTHORING.md#indus-cowork)
 
